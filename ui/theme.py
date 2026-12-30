@@ -1,4 +1,4 @@
-"""MKC Brand Identity & Emil Kowalski Design-Engineering Theme System.
+"""MKC Theme System for MKC's Material Lab.
 
 Palette:
 - Space Black (#08090D): primary architectural dark canvas & surfaces
@@ -56,8 +56,8 @@ MONO_FONT_CANDIDATES = ("JetBrains Mono", "Fira Code", "DejaVu Sans Mono", "Mono
 UI_FONT_CANDIDATES = ("Plus Jakarta Sans", "Noto Sans", "DejaVu Sans")
 
 
-class _EmilCraftProxyStyle(QProxyStyle):
-    """Applies Emil Kowalski's interaction micro-details to Qt's Fusion style.
+class _MKCProxyStyle(QProxyStyle):
+    """Refines Qt's Fusion style tooltip timing for crisp toolbar navigation.
 
     - Tooltips wait 360ms initially to avoid accidental flicker, then stay
       "warm" for 1400ms so hovering across adjacent toolbar controls opens
@@ -293,7 +293,7 @@ def build_stylesheet() -> str:
         padding: 2px 7px;
     }}
 
-    /* Tactile Buttons (Emil Kowalski press-response craft) */
+    /* Tactile Buttons */
     QPushButton {{
         background-color: {c["bg_surface"]};
         color: {c["text_primary"]};
@@ -569,8 +569,8 @@ def build_stylesheet() -> str:
 
 
 def apply_blueprint_theme(app: QApplication) -> None:
-    """Apply MKC Space Black / Burnt Orange / Mellow White theme & Emil craft style."""
-    app.setStyle(_EmilCraftProxyStyle("Fusion"))
+    """Apply MKC Space Black / Burnt Orange / Mellow White theme."""
+    app.setStyle(_MKCProxyStyle("Fusion"))
     app.setFont(ui_font(9))
     icon = mkc_app_icon()
     if not icon.isNull():

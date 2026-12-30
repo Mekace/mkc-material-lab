@@ -29,7 +29,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   - 8 new tests covering toroidal seamlessness for all 4 `brick_grid` modes, `levels` HDR precision, `warp_distort` looping, `transform` tiling/rotation, `QUndoStack` slider merging, and async `QThread` export + cancellation (total: **58 passing tests**).
 
 ### Changed
-- Added `memory.md` to `.gitignore` and removed internal session scratch logs from repository tracking.
 - Updated `README.md` with v1.1.0 features, shortcuts, KDE Plasma launcher installation steps, and updated screenshots.
 
 ---
@@ -43,4 +42,4 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **Pixel Art & Graphic Design Modes:** Resolution-locked Pixel Art (16–128 px, Nearest-Neighbor, Quantization + Bayer 2×2/4×4/8×8 Dithering), Color Ramp (Lospec `.hex`/`.gpl`/`.pal` 1D LUT), Halftone, Film Grain, and Alpha Grunge/Overlay.
 - **Channel Packer & Multi-Format Export (`exporters/`):** 7 presets (Unreal ORM, Unity Standard/URP, Unity HDRP, Separate PBR, Alpha Overlay, Pixel Art, Custom R/G/B/A) with true 8/16-bit PNG, TGA, and 8/16-bit TIFF writers up to 4K.
 - **Workflow Accelerators & Custom GLSL Plugins:** GPU-previewed Preset Library (6 built-in + custom JSON presets), Batch Seed (1–200 variations), seamless `u_time` playback & Flipbook / Sprite Sheet exporter, and external `.frag` Custom GLSL layers with automatic uniform discovery and live compile logs.
-- **MKC Brand Identity & UI Craft (`ui/`):** Space Black `#08090D`, Burnt Orange `#EA580C`, Mellow White `#F1EDE6` theme with Emil Kowalski interaction details and 50 automated tests.
+- **Workstation UI (`ui/`):** Space Black `#08090D`, Burnt Orange `#EA580C`, and Mellow White `#F1EDE6` dark theme with responsive controls and 50 automated tests.
