@@ -19,6 +19,7 @@ def launch() -> int:
     app = QApplication([APP_ID])
     app.setApplicationName(APP_TITLE)
     app.setApplicationDisplayName(APP_TITLE)
+    app.setDesktopFileName(APP_ID)
     apply_blueprint_theme(app)
 
     window = MainWindow()

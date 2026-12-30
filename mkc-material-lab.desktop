@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Version=1.1.0
+Name=MKC's Material Lab
+GenericName=Procedural Texture & PBR Material Studio
+Comment=AI-free GPU-accelerated procedural texture & PBR material generator
+# Replace __PROJECT_DIR__ with your cloned repository path (see README.md for 1-line install)
+Exec=__PROJECT_DIR__/.venv/bin/python __PROJECT_DIR__/main.py
+Path=__PROJECT_DIR__
+Icon=__PROJECT_DIR__/assets/mkc_logo.png
+Terminal=false
+Categories=Graphics;2DGraphics;3DGraphics;RasterGraphics;
+Keywords=texture;material;pbr;procedural;shader;glsl;pixel art;normal map;mkc;
+StartupNotify=true
+StartupWMClass=mkc-material-lab
