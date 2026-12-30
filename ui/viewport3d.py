@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 
 from core.mesh_loader import MeshData
 from core.preview3d import Preview3DState, PreviewMesh
+from ui.i18n import tr
 from ui.theme import COLORS, mono_font
 
 
@@ -81,13 +82,14 @@ class _Canvas3D(QWidget):
         if self.state.mesh == PreviewMesh.CUSTOM and self._custom_mesh_label:
             mesh_lbl = self._custom_mesh_label
         elif self.state.mesh == PreviewMesh.CUBE:
-            mesh_lbl = "KÜP"
+            mesh_lbl = tr("mesh_cube")
         else:
-            mesh_lbl = "KÜRE"
-        hud = (
-            f"3D PBR · {mesh_lbl}  |  "
-            f"Işık: {int(round(self.state.light_azimuth)) % 360}° / {int(round(self.state.light_elevation))}°  |  "
-            f"Sol: Döndür · Sağ: Işık · Sürükle: .OBJ/.GLB"
+            mesh_lbl = tr("mesh_sphere")
+        hud = tr(
+            "hud_3d",
+            mesh=mesh_lbl,
+            az=int(round(self.state.light_azimuth)) % 360,
+            el=int(round(self.state.light_elevation)),
         )
         painter.setFont(mono_font(8))
         fm = painter.fontMetrics()
@@ -193,14 +195,14 @@ class Viewport3DWidget(QWidget):
         layout.setContentsMargins(10, 5, 10, 5)
         layout.setSpacing(6)
 
-        mesh_lbl = QLabel("Model:")
-        mesh_lbl.setProperty("role", "mono-muted")
-        layout.addWidget(mesh_lbl)
+        self.mesh_lbl = QLabel(tr("lbl_model"))
+        self.mesh_lbl.setProperty("role", "mono-muted")
+        layout.addWidget(self.mesh_lbl)
 
         self._mesh_group = QButtonGroup(self)
         self._mesh_group.setExclusive(True)
 
-        self.sphere_btn = QPushButton("Küre")
+        self.sphere_btn = QPushButton(tr("btn_sphere"))
         self.sphere_btn.setCheckable(True)
         self.sphere_btn.setChecked(True)
         self.sphere_btn.setProperty("variant", "pill")
@@ -209,7 +211,7 @@ class Viewport3DWidget(QWidget):
         self._mesh_group.addButton(self.sphere_btn)
         layout.addWidget(self.sphere_btn)
 
-        self.cube_btn = QPushButton("Küp")
+        self.cube_btn = QPushButton(tr("btn_cube"))
         self.cube_btn.setCheckable(True)
         self.cube_btn.setProperty("variant", "pill")
         self.cube_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -217,12 +219,12 @@ class Viewport3DWidget(QWidget):
         self._mesh_group.addButton(self.cube_btn)
         layout.addWidget(self.cube_btn)
 
-        self.custom_btn = QPushButton("Özel")
+        self.custom_btn = QPushButton(tr("btn_custom_mesh"))
         self.custom_btn.setCheckable(True)
         self.custom_btn.setEnabled(False)
         self.custom_btn.setProperty("variant", "pill")
         self.custom_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.custom_btn.setToolTip("Yüklenen özel .OBJ / .GLB modeli")
+        self.custom_btn.setToolTip(tr("tip_custom_mesh"))
         self.custom_btn.clicked.connect(lambda: self.set_mesh(PreviewMesh.CUSTOM))
         self._mesh_group.addButton(self.custom_btn)
         layout.addWidget(self.custom_btn)
@@ -230,7 +232,7 @@ class Viewport3DWidget(QWidget):
         self.load_mesh_btn = QPushButton("+ .OBJ/.GLB")
         self.load_mesh_btn.setProperty("variant", "tool")
         self.load_mesh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.load_mesh_btn.setToolTip("Özel .OBJ veya .GLB 3D model yükle (veya sürükleyip bırak)")
+        self.load_mesh_btn.setToolTip(tr("tip_load_mesh"))
         self.load_mesh_btn.clicked.connect(self._browse_mesh)
         layout.addWidget(self.load_mesh_btn)
 
@@ -255,15 +257,15 @@ class Viewport3DWidget(QWidget):
 
         layout.addStretch(1)
 
-        light_lbl = QLabel("Işık Açısı")
-        light_lbl.setProperty("role", "mono-muted")
-        layout.addWidget(light_lbl)
+        self.light_lbl = QLabel(tr("lbl_light_angle"))
+        self.light_lbl.setProperty("role", "mono-muted")
+        layout.addWidget(self.light_lbl)
 
         self.light_slider = QSlider(Qt.Orientation.Horizontal)
         self.light_slider.setRange(0, 360)
         self.light_slider.setValue(int(round(self.state.light_azimuth)))
         self.light_slider.setFixedWidth(130)
-        self.light_slider.setToolTip("Ana ışık açısını döndür (veya 3D sahnede sağ tık sürükle)")
+        self.light_slider.setToolTip(tr("tip_light_slider"))
         self.light_slider.valueChanged.connect(self._on_light_slider_changed)
         layout.addWidget(self.light_slider)
 
@@ -273,9 +275,9 @@ class Viewport3DWidget(QWidget):
         self.light_angle_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.light_angle_badge)
 
-        self.reset_btn = QPushButton("Sıfırla")
+        self.reset_btn = QPushButton(tr("btn_reset"))
         self.reset_btn.setProperty("variant", "tool")
-        self.reset_btn.setToolTip("Kamera ve ışık açısını varsayılana sıfırla")
+        self.reset_btn.setToolTip(tr("tip_reset_3d"))
         self.reset_btn.clicked.connect(self.reset_camera_and_light)
         layout.addWidget(self.reset_btn)
 
@@ -310,12 +312,26 @@ class Viewport3DWidget(QWidget):
         self.canvas.set_custom_mesh_label(f"{mesh.name.upper()} ({mesh.triangle_count:,} △)")
         self.set_mesh(PreviewMesh.CUSTOM)
 
+    def retranslate_ui(self) -> None:
+        self.mesh_lbl.setText(tr("lbl_model"))
+        self.sphere_btn.setText(tr("btn_sphere"))
+        self.cube_btn.setText(tr("btn_cube"))
+        if not self.custom_btn.isEnabled():
+            self.custom_btn.setText(tr("btn_custom_mesh"))
+            self.custom_btn.setToolTip(tr("tip_custom_mesh"))
+        self.load_mesh_btn.setToolTip(tr("tip_load_mesh"))
+        self.light_lbl.setText(tr("lbl_light_angle"))
+        self.light_slider.setToolTip(tr("tip_light_slider"))
+        self.reset_btn.setText(tr("btn_reset"))
+        self.reset_btn.setToolTip(tr("tip_reset_3d"))
+        self.canvas.update()
+
     def _browse_mesh(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
             self,
-            "Özel 3D Model Seç (.OBJ / .GLB)",
+            tr("dlg_pick_mesh"),
             "",
-            "3D Modeller (*.obj *.glb);;Wavefront OBJ (*.obj);;glTF Binary (*.glb)",
+            "3D Models (*.obj *.glb);;Wavefront OBJ (*.obj);;glTF Binary (*.glb)",
         )
         if path:
             self.custom_mesh_requested.emit(path)

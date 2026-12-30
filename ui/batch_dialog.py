@@ -32,6 +32,7 @@ from exporters.formats import ExportFormat
 from exporters.packer import PACKER_PRESETS
 from ui.export_dialog import EXPORT_RESOLUTIONS
 from ui.export_worker import ExportJobKind, ExportWorker
+from ui.i18n import tr, tr_pack_preset_name
 from ui.theme import COLORS
 
 
@@ -49,7 +50,7 @@ class BatchSeedDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("MKC's Material Lab — Toplu Varyasyon (Batch Seed)")
+        self.setWindowTitle(tr("dlg_batch_title"))
         self.setMinimumSize(560, 460)
         self.resize(600, 500)
 
@@ -66,11 +67,11 @@ class BatchSeedDialog(QDialog):
         root.setSpacing(10)
 
         hdr = QHBoxLayout()
-        title = QLabel("TOPLU VARYASYON (BATCH SEED)")
+        title = QLabel(tr("dlg_batch_hdr"))
         title.setProperty("role", "panel-title")
         hdr.addWidget(title)
         hdr.addStretch(1)
-        badge = QLabel(f"{len(stack)} KATMAN")
+        badge = QLabel(f"{len(stack)} {tr('tab_layers').upper()}")
         badge.setProperty("role", "badge")
         hdr.addWidget(badge)
         root.addLayout(hdr)
@@ -82,20 +83,20 @@ class BatchSeedDialog(QDialog):
         dl.setContentsMargins(12, 10, 12, 10)
         dl.setSpacing(8)
 
-        lbl_dir = QLabel("Hedef Klasör")
+        lbl_dir = QLabel(tr("lbl_dest_dir"))
         lbl_dir.setProperty("role", "mono-muted")
         dl.addWidget(lbl_dir, 0, 0)
 
         self.dir_edit = QLineEdit(str(default_dir or Path.cwd()))
         dl.addWidget(self.dir_edit, 0, 1)
 
-        browse = QPushButton("Klasör Seç...")
+        browse = QPushButton(tr("btn_choose_dir"))
         browse.setProperty("variant", "tool")
         browse.setCursor(Qt.CursorShape.PointingHandCursor)
         browse.clicked.connect(self._browse_dir)
         dl.addWidget(browse, 0, 2)
 
-        lbl_name = QLabel("Temel Ad")
+        lbl_name = QLabel(tr("lbl_base_name"))
         lbl_name.setProperty("role", "mono-muted")
         dl.addWidget(lbl_name, 1, 0)
 
@@ -111,7 +112,7 @@ class BatchSeedDialog(QDialog):
         sl.setContentsMargins(12, 10, 12, 10)
         sl.setSpacing(8)
 
-        lbl_cnt = QLabel("Varyasyon Sayısı (N)")
+        lbl_cnt = QLabel(tr("lbl_var_count"))
         lbl_cnt.setProperty("role", "mono-muted")
         sl.addWidget(lbl_cnt, 0, 0)
 
@@ -121,7 +122,7 @@ class BatchSeedDialog(QDialog):
         self.count_spin.valueChanged.connect(self._update_preview_text)
         sl.addWidget(self.count_spin, 0, 1)
 
-        lbl_start = QLabel("Başlangıç Ofset")
+        lbl_start = QLabel(tr("lbl_start_seed"))
         lbl_start.setProperty("role", "mono-muted")
         sl.addWidget(lbl_start, 0, 2)
 
@@ -131,7 +132,7 @@ class BatchSeedDialog(QDialog):
         self.start_spin.valueChanged.connect(self._update_preview_text)
         sl.addWidget(self.start_spin, 0, 3)
 
-        lbl_step = QLabel("Seed Adımı")
+        lbl_step = QLabel(tr("lbl_seed_step"))
         lbl_step.setProperty("role", "mono-muted")
         sl.addWidget(lbl_step, 1, 0)
 
@@ -141,7 +142,7 @@ class BatchSeedDialog(QDialog):
         self.step_spin.valueChanged.connect(self._update_preview_text)
         sl.addWidget(self.step_spin, 1, 1)
 
-        lbl_preset = QLabel("Çıktı Şablonu")
+        lbl_preset = QLabel(tr("lbl_pack_preset"))
         lbl_preset.setProperty("role", "mono-muted")
         sl.addWidget(lbl_preset, 2, 0)
 
@@ -149,7 +150,7 @@ class BatchSeedDialog(QDialog):
         for pid, preset in PACKER_PRESETS.items():
             if pid == "custom_packed":
                 continue
-            self.preset_combo.addItem(preset.name, pid)
+            self.preset_combo.addItem(tr_pack_preset_name(pid, preset.name), pid)
         # Default to single composite RGBA overlay for fast batch seed previews
         default_idx = self.preset_combo.findData("graphic_overlay")
         if default_idx >= 0:
@@ -157,7 +158,7 @@ class BatchSeedDialog(QDialog):
         self.preset_combo.currentIndexChanged.connect(self._on_preset_changed)
         sl.addWidget(self.preset_combo, 2, 1, 1, 3)
 
-        lbl_fmt = QLabel("Format")
+        lbl_fmt = QLabel(tr("lbl_format"))
         lbl_fmt.setProperty("role", "mono-muted")
         sl.addWidget(lbl_fmt, 3, 0)
 
@@ -167,18 +168,18 @@ class BatchSeedDialog(QDialog):
         self.format_combo.currentIndexChanged.connect(self._update_preview_text)
         sl.addWidget(self.format_combo, 3, 1)
 
-        lbl_res = QLabel("Çözünürlük")
+        lbl_res = QLabel(tr("lbl_resolution"))
         lbl_res.setProperty("role", "mono-muted")
         sl.addWidget(lbl_res, 3, 2)
 
         self.res_combo = QComboBox()
         for label, size in EXPORT_RESOLUTIONS:
             if size is None:
-                label = f"Proje ({stack.resolution[0]}×{stack.resolution[1]})"
+                label = tr("res_project", w=stack.resolution[0], h=stack.resolution[1])
             self.res_combo.addItem(label, size)
         sl.addWidget(self.res_combo, 3, 3)
 
-        self.subfolder_cb = QCheckBox("Her varyasyon için ayrı alt klasör oluştur (v01_s0/...)")
+        self.subfolder_cb = QCheckBox(tr("chk_subfolder"))
         self.subfolder_cb.setChecked(False)
         self.subfolder_cb.toggled.connect(self._update_preview_text)
         sl.addWidget(self.subfolder_cb, 4, 0, 1, 4)
@@ -203,7 +204,7 @@ class BatchSeedDialog(QDialog):
         )
         root.addWidget(self.progress)
 
-        self.status_lbl = QLabel("Hazır — mevcut katman grafiğinin N farklı Seed varyasyonu üretilecek.")
+        self.status_lbl = QLabel(tr("batch_ready"))
         self.status_lbl.setProperty("role", "mono-muted")
         self.status_lbl.setWordWrap(True)
         root.addWidget(self.status_lbl)
@@ -213,19 +214,19 @@ class BatchSeedDialog(QDialog):
         footer = QHBoxLayout()
         footer.addStretch(1)
 
-        self.cancel_btn = QPushButton("İptal")
+        self.cancel_btn = QPushButton(tr("btn_cancel"))
         self.cancel_btn.setProperty("variant", "danger")
         self.cancel_btn.setEnabled(False)
         self.cancel_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.cancel_btn.clicked.connect(self.cancel_export)
         footer.addWidget(self.cancel_btn)
 
-        close_btn = QPushButton("Kapat")
+        close_btn = QPushButton(tr("btn_close"))
         close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         close_btn.clicked.connect(self.reject)
         footer.addWidget(close_btn)
 
-        self.run_btn = QPushButton("Varyasyonları Üret")
+        self.run_btn = QPushButton(tr("btn_run_batch"))
         self.run_btn.setProperty("variant", "primary")
         self.run_btn.setMinimumWidth(160)
         self.run_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -272,7 +273,7 @@ class BatchSeedDialog(QDialog):
 
         total_files = count * len(preset.maps)
         self.preview_lbl.setText(
-            f"Önizleme ({total_files} dosya): {first}  ···  {last}"
+            tr("batch_preview", total=total_files, first=first, last=last)
         )
 
     def build_config(self) -> BatchSeedConfig:
@@ -373,8 +374,13 @@ class BatchSeedDialog(QDialog):
             f"color: {COLORS['status_ok']}; background: transparent;"
         )
         self.status_lbl.setText(
-            f"Tamamlandı: {result.variation_count} varyasyon, {len(result.files)} dosya "
-            f"({result.elapsed_ms:.1f} ms) → {result.output_dir}"
+            tr(
+                "batch_done",
+                count=result.variation_count,
+                files=len(result.files),
+                ms=result.elapsed_ms,
+                out=result.output_dir,
+            )
         )
 
     def _on_worker_cancelled(self, message: str) -> None:

@@ -33,6 +33,7 @@ from exporters.flipbook import (
 )
 from exporters.formats import ExportFormat
 from ui.export_worker import ExportJobKind, ExportWorker
+from ui.i18n import tr, tr_flipbook_mode
 from ui.theme import COLORS
 
 
@@ -67,7 +68,7 @@ class FlipbookDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("MKC's Material Lab — Flipbook / Sprite Sheet Dışa Aktarım")
+        self.setWindowTitle(tr("dlg_flipbook_title"))
         self.setMinimumSize(560, 480)
         self.resize(610, 520)
 
@@ -85,11 +86,11 @@ class FlipbookDialog(QDialog):
         root.setSpacing(10)
 
         hdr = QHBoxLayout()
-        title = QLabel("ANİMASYON / FLİPBOOK (SPRİTE SHEET)")
+        title = QLabel(tr("dlg_flipbook_hdr"))
         title.setProperty("role", "panel-title")
         hdr.addWidget(title)
         hdr.addStretch(1)
-        self.atlas_badge = QLabel("ATLAS: 1024×1024 · 16 KARE")
+        self.atlas_badge = QLabel("ATLAS: 1024×1024 · 16")
         self.atlas_badge.setProperty("role", "badge")
         hdr.addWidget(self.atlas_badge)
         root.addLayout(hdr)
@@ -101,20 +102,20 @@ class FlipbookDialog(QDialog):
         dl.setContentsMargins(12, 10, 12, 10)
         dl.setSpacing(8)
 
-        lbl_dir = QLabel("Hedef Klasör")
+        lbl_dir = QLabel(tr("lbl_dest_dir"))
         lbl_dir.setProperty("role", "mono-muted")
         dl.addWidget(lbl_dir, 0, 0)
 
         self.dir_edit = QLineEdit(str(default_dir or Path.cwd()))
         dl.addWidget(self.dir_edit, 0, 1)
 
-        browse = QPushButton("Klasör Seç...")
+        browse = QPushButton(tr("btn_choose_dir"))
         browse.setProperty("variant", "tool")
         browse.setCursor(Qt.CursorShape.PointingHandCursor)
         browse.clicked.connect(self._browse_dir)
         dl.addWidget(browse, 0, 2)
 
-        lbl_name = QLabel("Temel Ad")
+        lbl_name = QLabel(tr("lbl_base_name"))
         lbl_name.setProperty("role", "mono-muted")
         dl.addWidget(lbl_name, 1, 0)
 
@@ -130,27 +131,31 @@ class FlipbookDialog(QDialog):
         cl.setContentsMargins(12, 10, 12, 10)
         cl.setSpacing(8)
 
-        lbl_mode = QLabel("Çıktı Modu")
+        lbl_mode = QLabel(tr("lbl_out_mode"))
         lbl_mode.setProperty("role", "mono-muted")
         cl.addWidget(lbl_mode, 0, 0)
 
         self.mode_combo = QComboBox()
         for mode in FlipbookMode:
-            self.mode_combo.addItem(mode.label, mode.value)
+            self.mode_combo.addItem(tr_flipbook_mode(mode.value), mode.value)
         self.mode_combo.currentIndexChanged.connect(self._update_summary)
         cl.addWidget(self.mode_combo, 0, 1, 1, 3)
 
-        lbl_preset = QLabel("Izgara Şablonu")
+        lbl_preset = QLabel(tr("lbl_grid_preset"))
         lbl_preset.setProperty("role", "mono-muted")
         cl.addWidget(lbl_preset, 1, 0)
 
         self.grid_preset_combo = QComboBox()
-        for label, grid in FLIPBOOK_GRID_PRESETS:
-            self.grid_preset_combo.addItem(label, grid)
+        for _label, grid in FLIPBOOK_GRID_PRESETS:
+            if grid is None:
+                lbl = tr("fb_custom_grid")
+            else:
+                lbl = f"{grid[0]} × {grid[1]} ({grid[0] * grid[1]} {tr('fb_frames_unit')})"
+            self.grid_preset_combo.addItem(lbl, grid)
         self.grid_preset_combo.currentIndexChanged.connect(self._on_grid_preset_changed)
         cl.addWidget(self.grid_preset_combo, 1, 1, 1, 3)
 
-        lbl_cols = QLabel("Sütun (Cols)")
+        lbl_cols = QLabel(tr("lbl_cols"))
         lbl_cols.setProperty("role", "mono-muted")
         cl.addWidget(lbl_cols, 2, 0)
 
@@ -160,7 +165,7 @@ class FlipbookDialog(QDialog):
         self.cols_spin.valueChanged.connect(self._on_grid_spin_changed)
         cl.addWidget(self.cols_spin, 2, 1)
 
-        lbl_rows = QLabel("Satır (Rows)")
+        lbl_rows = QLabel(tr("lbl_rows"))
         lbl_rows.setProperty("role", "mono-muted")
         cl.addWidget(lbl_rows, 2, 2)
 
@@ -170,18 +175,18 @@ class FlipbookDialog(QDialog):
         self.rows_spin.valueChanged.connect(self._on_grid_spin_changed)
         cl.addWidget(self.rows_spin, 2, 3)
 
-        lbl_res = QLabel("Kare Boyutu")
+        lbl_res = QLabel(tr("lbl_frame_size"))
         lbl_res.setProperty("role", "mono-muted")
         cl.addWidget(lbl_res, 3, 0)
 
         self.frame_res_combo = QComboBox()
-        for label, size in FRAME_RESOLUTIONS:
-            self.frame_res_combo.addItem(label, size)
+        for _label, size in FRAME_RESOLUTIONS:
+            self.frame_res_combo.addItem(f"{size[0]} × {size[1]} {tr('fb_per_frame')}", size)
         self.frame_res_combo.setCurrentIndex(3)  # 256x256
         self.frame_res_combo.currentIndexChanged.connect(self._update_summary)
         cl.addWidget(self.frame_res_combo, 3, 1)
 
-        lbl_fmt = QLabel("Format")
+        lbl_fmt = QLabel(tr("lbl_format"))
         lbl_fmt.setProperty("role", "mono-muted")
         cl.addWidget(lbl_fmt, 3, 2)
 
@@ -191,7 +196,7 @@ class FlipbookDialog(QDialog):
         self.format_combo.currentIndexChanged.connect(self._update_summary)
         cl.addWidget(self.format_combo, 3, 3)
 
-        lbl_ch = QLabel("Kanal")
+        lbl_ch = QLabel(tr("lbl_channel_single"))
         lbl_ch.setProperty("role", "mono-muted")
         cl.addWidget(lbl_ch, 4, 0)
 
@@ -219,7 +224,7 @@ class FlipbookDialog(QDialog):
         )
         root.addWidget(self.progress)
 
-        self.status_lbl = QLabel("Hazır — u_time ∈ [0, 1) kusursuz döngü kareleri üretilecek.")
+        self.status_lbl = QLabel(tr("fb_ready"))
         self.status_lbl.setProperty("role", "mono-muted")
         self.status_lbl.setWordWrap(True)
         root.addWidget(self.status_lbl)
@@ -229,19 +234,19 @@ class FlipbookDialog(QDialog):
         footer = QHBoxLayout()
         footer.addStretch(1)
 
-        self.cancel_btn = QPushButton("İptal")
+        self.cancel_btn = QPushButton(tr("btn_cancel"))
         self.cancel_btn.setProperty("variant", "danger")
         self.cancel_btn.setEnabled(False)
         self.cancel_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.cancel_btn.clicked.connect(self.cancel_export)
         footer.addWidget(self.cancel_btn)
 
-        close_btn = QPushButton("Kapat")
+        close_btn = QPushButton(tr("btn_close"))
         close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         close_btn.clicked.connect(self.reject)
         footer.addWidget(close_btn)
 
-        self.run_btn = QPushButton("Flipbook Dışa Aktar")
+        self.run_btn = QPushButton(tr("btn_run_flipbook"))
         self.run_btn.setProperty("variant", "primary")
         self.run_btn.setMinimumWidth(160)
         self.run_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -390,8 +395,14 @@ class FlipbookDialog(QDialog):
         self.progress.setValue(result.frame_count)
         self.status_lbl.setStyleSheet(f"color: {COLORS['status_ok']}; background: transparent;")
         self.status_lbl.setText(
-            f"Tamamlandı ({result.elapsed_ms:.1f} ms): {result.frame_count} kare, "
-            f"{len(result.files)} dosya ({result.sheet_resolution[0]}×{result.sheet_resolution[1]})"
+            tr(
+                "fb_done",
+                ms=result.elapsed_ms,
+                frames=result.frame_count,
+                files=len(result.files),
+                w=result.sheet_resolution[0],
+                h=result.sheet_resolution[1],
+            )
         )
 
     def _on_worker_cancelled(self, message: str) -> None:

@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 
 from core.layer import Layer, LayerStack
 from core.schema import LAYER_REGISTRY, BlendMode, LayerCategory
+from ui.i18n import tr
 from ui.preset_panel import PresetPanel
 from ui.theme import COLORS
 
@@ -45,7 +46,7 @@ class _LayerRowWidget(QWidget):
         self.vis_btn.setCheckable(True)
         self.vis_btn.setChecked(layer.enabled)
         self.vis_btn.setFixedSize(24, 24)
-        self.vis_btn.setToolTip("Katmanı Göster / Gizle")
+        self.vis_btn.setToolTip(tr("tip_vis"))
         self.vis_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._style_vis_button(layer.enabled)
         self.vis_btn.toggled.connect(self._on_vis_toggled)
@@ -167,7 +168,7 @@ class LayerPanel(QFrame):
         # Panel header
         header = QHBoxLayout()
         header.setSpacing(6)
-        self.panel_title_lbl = QLabel("KATMAN YIĞINI")
+        self.panel_title_lbl = QLabel(tr("panel_layers"))
         self.panel_title_lbl.setProperty("role", "panel-title")
         header.addWidget(self.panel_title_lbl)
         header.addStretch(1)
@@ -176,13 +177,13 @@ class LayerPanel(QFrame):
         header.addWidget(self.count_badge)
         root.addLayout(header)
 
-        # Segmented Tab Switcher: Katmanlar | Şablonlar (Presets)
+        # Segmented Tab Switcher: Layers | Presets
         tab_row = QHBoxLayout()
         tab_row.setSpacing(5)
         self._tab_group = QButtonGroup(self)
         self._tab_group.setExclusive(True)
 
-        self.layers_tab_btn = QPushButton("Katmanlar")
+        self.layers_tab_btn = QPushButton(tr("tab_layers"))
         self.layers_tab_btn.setCheckable(True)
         self.layers_tab_btn.setChecked(True)
         self.layers_tab_btn.setProperty("variant", "mode")
@@ -191,7 +192,7 @@ class LayerPanel(QFrame):
         self._tab_group.addButton(self.layers_tab_btn)
         tab_row.addWidget(self.layers_tab_btn, 1)
 
-        self.presets_tab_btn = QPushButton("Şablonlar")
+        self.presets_tab_btn = QPushButton(tr("tab_presets"))
         self.presets_tab_btn.setCheckable(True)
         self.presets_tab_btn.setProperty("variant", "mode")
         self.presets_tab_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -210,20 +211,21 @@ class LayerPanel(QFrame):
         layers_layout.setSpacing(8)
 
         # Add layer controls
-        add_row = QHBoxLayout()
+        self.add_bar_widget = QWidget()
+        self.add_bar_widget.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        add_row = QHBoxLayout(self.add_bar_widget)
+        add_row.setContentsMargins(0, 0, 0, 0)
         add_row.setSpacing(6)
         self.type_combo = QComboBox()
-        for type_id, spec in LAYER_REGISTRY.items():
-            prefix = "[Filtre]" if spec.category == LayerCategory.FILTER else "[Üreteç]"
-            self.type_combo.addItem(f"{prefix} {spec.display_name}", type_id)
+        self._populate_type_combo()
         add_row.addWidget(self.type_combo, 1)
 
-        self.add_btn = QPushButton("+ Ekle")
+        self.add_btn = QPushButton(tr("btn_add_layer"))
         self.add_btn.setProperty("variant", "primary")
         self.add_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.add_btn.clicked.connect(self._on_add_clicked)
         add_row.addWidget(self.add_btn)
-        layers_layout.addLayout(add_row)
+        layers_layout.addWidget(self.add_bar_widget)
 
         # Reorderable layer list
         self.layer_list = _ReorderableLayerList()
@@ -237,25 +239,25 @@ class LayerPanel(QFrame):
 
         self.up_btn = QPushButton("▲")
         self.up_btn.setProperty("variant", "tool")
-        self.up_btn.setToolTip("Katmanı Yukarı Taşı")
+        self.up_btn.setToolTip(tr("tip_up"))
         self.up_btn.clicked.connect(lambda: self._emit_move(+1))
         actions.addWidget(self.up_btn)
 
         self.down_btn = QPushButton("▼")
         self.down_btn.setProperty("variant", "tool")
-        self.down_btn.setToolTip("Katmanı Aşağı Taşı")
+        self.down_btn.setToolTip(tr("tip_down"))
         self.down_btn.clicked.connect(lambda: self._emit_move(-1))
         actions.addWidget(self.down_btn)
 
-        self.dup_btn = QPushButton("Çoğalt")
+        self.dup_btn = QPushButton(tr("btn_dup"))
         self.dup_btn.setProperty("variant", "tool")
-        self.dup_btn.setToolTip("Seçili Katmanı Çoğalt (Ctrl+D)")
+        self.dup_btn.setToolTip(tr("tip_dup"))
         self.dup_btn.clicked.connect(self._on_duplicate_clicked)
         actions.addWidget(self.dup_btn, 1)
 
-        self.del_btn = QPushButton("Sil")
+        self.del_btn = QPushButton(tr("btn_del"))
         self.del_btn.setProperty("variant", "danger")
-        self.del_btn.setToolTip("Seçili Katmanı Sil (Del)")
+        self.del_btn.setToolTip(tr("tip_del"))
         self.del_btn.clicked.connect(self._on_delete_clicked)
         actions.addWidget(self.del_btn)
         layers_layout.addLayout(actions)
@@ -267,15 +269,15 @@ class LayerPanel(QFrame):
         comp_layout.setContentsMargins(10, 8, 10, 10)
         comp_layout.setSpacing(8)
 
-        comp_title = QLabel("KARIŞTIRMA (COMPOSITING)")
-        comp_title.setProperty("role", "section-title")
-        comp_layout.addWidget(comp_title)
+        self.comp_title_lbl = QLabel(tr("sec_compositing"))
+        self.comp_title_lbl.setProperty("role", "section-title")
+        comp_layout.addWidget(self.comp_title_lbl)
 
         blend_row = QHBoxLayout()
         blend_row.setSpacing(8)
-        blend_lbl = QLabel("Blend")
-        blend_lbl.setProperty("role", "mono-muted")
-        blend_row.addWidget(blend_lbl)
+        self.blend_lbl = QLabel(tr("lbl_blend"))
+        self.blend_lbl.setProperty("role", "mono-muted")
+        blend_row.addWidget(self.blend_lbl)
         self.blend_combo = QComboBox()
         for mode in BlendMode:
             self.blend_combo.addItem(mode.display_name, mode)
@@ -284,9 +286,9 @@ class LayerPanel(QFrame):
         comp_layout.addLayout(blend_row)
 
         op_header = QHBoxLayout()
-        op_lbl = QLabel("Opaklık")
-        op_lbl.setProperty("role", "mono-muted")
-        op_header.addWidget(op_lbl)
+        self.op_lbl = QLabel(tr("lbl_opacity"))
+        self.op_lbl.setProperty("role", "mono-muted")
+        op_header.addWidget(self.op_lbl)
         op_header.addStretch(1)
         self.opacity_value_lbl = QLabel("100%")
         self.opacity_value_lbl.setProperty("role", "mono")
@@ -307,9 +309,9 @@ class LayerPanel(QFrame):
         hc_layout.setSpacing(4)
 
         hc_header = QHBoxLayout()
-        hc_lbl = QLabel("Yükseklik Kontrastı")
-        hc_lbl.setProperty("role", "mono-muted")
-        hc_header.addWidget(hc_lbl)
+        self.hc_lbl = QLabel(tr("lbl_height_contrast"))
+        self.hc_lbl.setProperty("role", "mono-muted")
+        hc_header.addWidget(self.hc_lbl)
         hc_header.addStretch(1)
         self.hc_value_lbl = QLabel("0.15")
         self.hc_value_lbl.setProperty("role", "mono")
@@ -337,12 +339,46 @@ class LayerPanel(QFrame):
 
         root.addWidget(self.left_stack, 1)
 
+    def _populate_type_combo(self) -> None:
+        current_tid = self.type_combo.currentData() if self.type_combo.count() > 0 else None
+        self.type_combo.clear()
+        for type_id, spec in LAYER_REGISTRY.items():
+            prefix = (
+                tr("prefix_filter")
+                if spec.category == LayerCategory.FILTER
+                else tr("prefix_gen")
+            )
+            self.type_combo.addItem(f"{prefix} {spec.display_name}", type_id)
+        if current_tid is not None:
+            idx = self.type_combo.findData(current_tid)
+            if idx >= 0:
+                self.type_combo.setCurrentIndex(idx)
+
+    def retranslate_ui(self) -> None:
+        idx = self.left_stack.currentIndex()
+        self.panel_title_lbl.setText(tr("panel_presets") if idx == 1 else tr("panel_layers"))
+        self.layers_tab_btn.setText(tr("tab_layers"))
+        self.presets_tab_btn.setText(tr("tab_presets"))
+        self._populate_type_combo()
+        self.add_btn.setText(tr("btn_add_layer"))
+        self.up_btn.setToolTip(tr("tip_up"))
+        self.down_btn.setToolTip(tr("tip_down"))
+        self.dup_btn.setText(tr("btn_dup"))
+        self.dup_btn.setToolTip(tr("tip_dup"))
+        self.del_btn.setText(tr("btn_del"))
+        self.del_btn.setToolTip(tr("tip_del"))
+        self.comp_title_lbl.setText(tr("sec_compositing"))
+        self.blend_lbl.setText(tr("lbl_blend"))
+        self.op_lbl.setText(tr("lbl_opacity"))
+        self.hc_lbl.setText(tr("lbl_height_contrast"))
+        self.preset_panel.retranslate_ui()
+
     def set_active_tab(self, index: int) -> None:
         idx = 1 if index == 1 else 0
         self.left_stack.setCurrentIndex(idx)
         self.layers_tab_btn.setChecked(idx == 0)
         self.presets_tab_btn.setChecked(idx == 1)
-        self.panel_title_lbl.setText("ŞABLON KÜTÜPHANESİ" if idx == 1 else "KATMAN YIĞINI")
+        self.panel_title_lbl.setText(tr("panel_presets") if idx == 1 else tr("panel_layers"))
         if idx == 1 and not self.preset_panel.all_presets():
             self.preset_panel.reload_presets()
 

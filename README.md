@@ -4,7 +4,7 @@
   <p><strong>AI-Free, GPU-Accelerated Procedural Texture &amp; PBR Material Workstation</strong></p>
 
   <p>
-    <img src="https://img.shields.io/badge/Version-v1.1.0-EA580C?style=for-the-badge" alt="Version v1.1.0" />
+    <img src="https://img.shields.io/badge/Version-v1.2.0-EA580C?style=for-the-badge" alt="Version v1.2.0" />
     <img src="https://img.shields.io/badge/Python-3.12+-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.12+" />
     <img src="https://img.shields.io/badge/PySide6-Qt6-41CD52?style=for-the-badge&logo=qt&logoColor=white" alt="PySide6" />
     <img src="https://img.shields.io/badge/ModernGL-OpenGL%203.3%20Core-EA580C?style=for-the-badge&logo=opengl&logoColor=white" alt="ModernGL" />
@@ -82,6 +82,8 @@
 - **Custom 3D Model Testing (`.OBJ` & `.GLB`):** Drag and drop Wavefront `.OBJ` or binary glTF 2.0 `.GLB` meshes directly onto the 3D viewport to inspect your procedural material on true model UVs (pure Python + NumPy parser with node TRS/matrix hierarchy, smooth normals, Gram-Schmidt tangents, and double-sided safety).
 
 ### Workflow Accelerators & Production Export
+- **Interactive Spotlight Guided Tour (`F1` / `? Guide`):** 8-step first-run walkthrough showing how to build materials from scratch — replayable anytime.
+- **Live Bilingual UI (`EN` / `TR`):** Always starts in English by default with instant zero-restart switching between English and Turkish in the header bar or `Help → Language`.
 - **Full Undo / Redo (`Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y`):** `QUndoStack` history (200 steps) covering layer CRUD, drag-and-drop reordering, visibility, blend/opacity, parameters (slider drags coalesce via `mergeWith` into a single undo step), and PBR settings.
 - **Non-Blocking Async GPU Export (`QThread`):** Material Export, Batch Seed, and Flipbook run on a dedicated worker thread with its own isolated thread-local ModernGL EGL context — keeping the UI responsive with live progress bars, step messages, and safe mid-run cancellation.
 - **Preset Library:** 6 built-in GPU-previewed templates (`Paslı Metal`, `64×64 Piksel Çimen`, `Yıpranmış Afiş Kağıdı`, `Kırık Bazalt Kaya`, `MKC Halftone Afiş`, `Şeffaf Grunge Overlay`) plus save/delete your own non-destructive `.json` presets.
@@ -121,6 +123,7 @@ Drop local files anywhere onto the main window (or `.OBJ`/`.GLB` onto the 3D vie
 | `Ctrl+Shift+F` | Open Flipbook / Sprite Sheet Exporter |
 | `Ctrl+Shift+E` | Quick PNG export of active channel |
 | `Ctrl+D` / `Delete` | Duplicate / Delete selected layer |
+| `F1` | Open / replay Interactive Guided Tour |
 
 ---
 
@@ -153,7 +156,7 @@ mkc-material-lab/
 │   └── flipbook.py          # Looping u_time Sprite Sheet & Image Sequence exporter
 ├── shaders/                 # 25 GLSL 330 core shaders (+ examples/custom_plasma_loop.frag)
 ├── ui/                      # PySide6 MKC workstation UI (incl. QUndoStack & QThread ExportWorker)
-└── tests/                   # 58 automated GPU, exporter, parser, undo & async UI tests
+└── tests/                   # 60 automated GPU, exporter, parser, undo, async & i18n/tour tests
 ```
 
 ---

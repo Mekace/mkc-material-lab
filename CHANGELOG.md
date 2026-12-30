@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ---
 
+## [1.2.0] — 2026-12-30
+
+### Added
+- **Interactive Spotlight Guided Tour (`ui/onboarding_tour.py`):**
+  - 8-step first-run onboarding walkthrough explaining how to build 3D PBR, Pixel Art, and graphic design materials from scratch using a dimmed Space Black scrim, Burnt Orange spotlight cutout, and smart non-overlapping floating cards.
+  - Auto-opens on first launch (`~/.config/mkc-material-lab/ui_state.json`) and can be replayed anytime via the top **`? Guide`** button, **`Help → Start Interactive Guide`**, or **`F1`** (supports arrow keys, `Enter`, and `Esc`).
+- **English-First Bilingual EN / TR Interface (`ui/i18n.py`):**
+  - Always launches in **English (`en`)** by default with an instant zero-restart **`EN | TR`** toggle in the header ribbon and **`Help → Language`** menu.
+  - Live-retranslates all menus, panels, presets, 3D HUD, Export/Batch/Flipbook dialogs, and the active onboarding tour overlay.
+- **Automated Tests (`tests/test_phase8_onboarding_i18n.py`):**
+  - Added tests verifying English-first startup, live EN/TR retranslation, first-run auto-tour persistence, non-overlapping spotlight geometry, and replay behavior (total: **60 passing tests**).
+
+---
+
 ## [1.1.0] — 2026-12-30
 
 ### Added

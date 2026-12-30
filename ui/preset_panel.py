@@ -25,6 +25,7 @@ from core.presets import (
     load_user_presets,
     render_preset_thumbnail,
 )
+from ui.i18n import tr, tr_category, tr_preset_desc, tr_preset_name
 from ui.theme import COLORS
 
 
@@ -47,7 +48,9 @@ class _PresetCard(QFrame):
         self.preset = preset
         self.setObjectName("presetCard")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip(f"{preset.name}\n{preset.description}")
+        display_name = tr_preset_name(preset.preset_id, preset.name)
+        display_desc = tr_preset_desc(preset.preset_id, preset.description)
+        self.setToolTip(f"{display_name}\n{display_desc}")
         self.setStyleSheet(
             f"QFrame#presetCard {{ background-color: {COLORS['bg_surface']}; "
             f"border: 1px solid {COLORS['border_subtle']}; border-radius: 5px; }}"
@@ -77,7 +80,7 @@ class _PresetCard(QFrame):
             )
         layout.addWidget(thumb_lbl)
 
-        name_lbl = QLabel(preset.name)
+        name_lbl = QLabel(display_name)
         name_lbl.setStyleSheet(
             f"color: {COLORS['text_primary']}; font-size: 11px; "
             "font-weight: 600; background: transparent; border: none;"
@@ -101,7 +104,7 @@ class _PresetCard(QFrame):
             del_btn = QPushButton("×")
             del_btn.setFixedSize(18, 18)
             del_btn.setProperty("variant", "danger")
-            del_btn.setToolTip("Kullanıcı şablonunu sil")
+            del_btn.setToolTip(tr("tip_del_preset"))
             del_btn.setStyleSheet(
                 "QPushButton { padding: 0px; font-size: 11px; border-radius: 3px; }"
             )
@@ -147,15 +150,17 @@ class PresetPanel(QWidget):
         cat_grid.setSpacing(4)
         self._cat_group = QButtonGroup(self)
         self._cat_group.setExclusive(True)
+        self._cat_buttons: dict[str, QPushButton] = {}
         positions = ((0, 0), (0, 1), (0, 2), (1, 0), (1, 1))
         for cat, (r, c) in zip(PRESET_CATEGORIES, positions):
-            btn = QPushButton(cat)
+            btn = QPushButton(tr_category(cat))
             btn.setCheckable(True)
             btn.setChecked(cat == "Tümü")
             btn.setProperty("variant", "pill")
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.clicked.connect(lambda _c=False, category=cat: self.set_category(category))
             self._cat_group.addButton(btn)
+            self._cat_buttons[cat] = btn
             cat_grid.addWidget(btn, r, c)
         root.addLayout(cat_grid)
 
@@ -173,11 +178,18 @@ class PresetPanel(QWidget):
         root.addWidget(scroll, 1)
 
         # Save current layer graph as custom preset button
-        self.save_btn = QPushButton("+ Mevcut Grafiği Şablon Kaydet")
+        self.save_btn = QPushButton(tr("btn_save_preset"))
         self.save_btn.setProperty("variant", "primary")
         self.save_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.save_btn.clicked.connect(self.save_current_requested.emit)
         root.addWidget(self.save_btn)
+
+    def retranslate_ui(self) -> None:
+        for cat, btn in self._cat_buttons.items():
+            btn.setText(tr_category(cat))
+        self.save_btn.setText(tr("btn_save_preset"))
+        if self._presets:
+            self._rebuild_grid()
 
     def bind_engine(self, engine: ComputeEngine) -> None:
         self._engine = engine
@@ -227,7 +239,7 @@ class PresetPanel(QWidget):
         ]
 
         if not filtered:
-            empty = QLabel("Bu kategoride henüz şablon yok.")
+            empty = QLabel(tr("empty_presets"))
             empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
             empty.setProperty("role", "mono-muted")
             empty.setStyleSheet(

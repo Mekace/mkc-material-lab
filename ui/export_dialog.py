@@ -37,6 +37,7 @@ from exporters.packer import (
 )
 from exporters.pipeline import ExportConfig, ExportResult
 from ui.export_worker import ExportJobKind, ExportWorker
+from ui.i18n import tr, tr_pack_preset_desc, tr_pack_preset_name
 from ui.theme import COLORS
 
 
@@ -68,7 +69,7 @@ class ExportDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("MKC's Material Lab — Dışa Aktarma & Kanal Paketleyici")
+        self.setWindowTitle(tr("dlg_export_title"))
         self.setMinimumSize(620, 620)
         self.resize(660, 680)
 
@@ -87,11 +88,11 @@ class ExportDialog(QDialog):
 
         # Header
         hdr = QHBoxLayout()
-        title = QLabel("DIŞA AKTARMA & KANAL PAKETLEYİCİ")
+        title = QLabel(tr("dlg_export_hdr"))
         title.setProperty("role", "panel-title")
         hdr.addWidget(title)
         hdr.addStretch(1)
-        res_badge = QLabel(f"AKTİF TUVAL: {stack.resolution[0]}×{stack.resolution[1]}")
+        res_badge = QLabel(tr("badge_canvas", w=stack.resolution[0], h=stack.resolution[1]))
         res_badge.setProperty("role", "badge")
         hdr.addWidget(res_badge)
         root.addLayout(hdr)
@@ -103,20 +104,20 @@ class ExportDialog(QDialog):
         dl.setContentsMargins(12, 10, 12, 10)
         dl.setSpacing(8)
 
-        lbl_dir = QLabel("Hedef Klasör")
+        lbl_dir = QLabel(tr("lbl_dest_dir"))
         lbl_dir.setProperty("role", "mono-muted")
         dl.addWidget(lbl_dir, 0, 0)
 
         self.dir_edit = QLineEdit(str(default_dir or Path.cwd()))
         dl.addWidget(self.dir_edit, 0, 1)
 
-        browse_btn = QPushButton("Klasör Seç...")
+        browse_btn = QPushButton(tr("btn_choose_dir"))
         browse_btn.setProperty("variant", "tool")
         browse_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         browse_btn.clicked.connect(self._browse_dir)
         dl.addWidget(browse_btn, 0, 2)
 
-        lbl_name = QLabel("Temel Ad")
+        lbl_name = QLabel(tr("lbl_base_name"))
         lbl_name.setProperty("role", "mono-muted")
         dl.addWidget(lbl_name, 1, 0)
 
@@ -132,13 +133,13 @@ class ExportDialog(QDialog):
         cl.setContentsMargins(12, 10, 12, 10)
         cl.setSpacing(8)
 
-        lbl_preset = QLabel("Paket Şablonu")
+        lbl_preset = QLabel(tr("lbl_pack_preset"))
         lbl_preset.setProperty("role", "mono-muted")
         cl.addWidget(lbl_preset, 0, 0)
 
         self.preset_combo = QComboBox()
         for preset_id, preset in PACKER_PRESETS.items():
-            self.preset_combo.addItem(preset.name, preset_id)
+            self.preset_combo.addItem(tr_pack_preset_name(preset_id, preset.name), preset_id)
         self.preset_combo.currentIndexChanged.connect(self._on_preset_changed)
         cl.addWidget(self.preset_combo, 0, 1, 1, 3)
 
@@ -150,7 +151,7 @@ class ExportDialog(QDialog):
         )
         cl.addWidget(self.preset_desc_lbl, 1, 1, 1, 3)
 
-        lbl_fmt = QLabel("Format")
+        lbl_fmt = QLabel(tr("lbl_format"))
         lbl_fmt.setProperty("role", "mono-muted")
         cl.addWidget(lbl_fmt, 2, 0)
 
@@ -160,25 +161,25 @@ class ExportDialog(QDialog):
         self.format_combo.currentIndexChanged.connect(self._refresh_preset_maps)
         cl.addWidget(self.format_combo, 2, 1)
 
-        lbl_res = QLabel("Çözünürlük")
+        lbl_res = QLabel(tr("lbl_resolution"))
         lbl_res.setProperty("role", "mono-muted")
         cl.addWidget(lbl_res, 2, 2)
 
         self.res_combo = QComboBox()
         for label, size in EXPORT_RESOLUTIONS:
             if size is None:
-                label = f"Proje ({stack.resolution[0]}×{stack.resolution[1]})"
+                label = tr("res_project", w=stack.resolution[0], h=stack.resolution[1])
             self.res_combo.addItem(label, size)
         cl.addWidget(self.res_combo, 2, 3)
 
-        lbl_norm = QLabel("Normal Yönü")
+        lbl_norm = QLabel(tr("lbl_normal_dir"))
         lbl_norm.setProperty("role", "mono-muted")
         cl.addWidget(lbl_norm, 3, 0)
 
         self.normal_conv_combo = QComboBox()
-        self.normal_conv_combo.addItem("Şablon / Proje Varsayılanı", None)
-        self.normal_conv_combo.addItem("OpenGL (+Y Yeşil Yukarı)", False)
-        self.normal_conv_combo.addItem("DirectX (-Y Yeşil Ters)", True)
+        self.normal_conv_combo.addItem(tr("norm_default"), None)
+        self.normal_conv_combo.addItem(tr("norm_opengl"), False)
+        self.normal_conv_combo.addItem(tr("norm_directx"), True)
         cl.addWidget(self.normal_conv_combo, 3, 1, 1, 3)
 
         root.addWidget(cfg_card)
@@ -190,7 +191,7 @@ class ExportDialog(QDialog):
         ml.setContentsMargins(12, 10, 12, 10)
         ml.setSpacing(6)
 
-        maps_title = QLabel("HARİTA VE KANAL EŞLEME")
+        maps_title = QLabel(tr("sec_map_pack"))
         maps_title.setProperty("role", "section-title")
         ml.addWidget(maps_title)
 
@@ -214,7 +215,7 @@ class ExportDialog(QDialog):
         cgl.setContentsMargins(2, 4, 2, 4)
         cgl.setSpacing(8)
 
-        lbl_suf = QLabel("Dosya Eki")
+        lbl_suf = QLabel(tr("lbl_suffix"))
         lbl_suf.setProperty("role", "mono-muted")
         cgl.addWidget(lbl_suf, 0, 0)
         self.custom_suffix_edit = QLineEdit("_ORM")
@@ -228,7 +229,7 @@ class ExportDialog(QDialog):
             ChannelSource.METALLIC,
             ChannelSource.HEIGHT,
         )
-        labels = ("R Kanalı", "G Kanalı", "B Kanalı", "A Kanalı")
+        labels = (tr("ch_r"), tr("ch_g"), tr("ch_b"), tr("ch_a"))
 
         for idx, (lbl_txt, default_src) in enumerate(zip(labels, defaults), start=1):
             lbl = QLabel(lbl_txt)
@@ -242,11 +243,11 @@ class ExportDialog(QDialog):
             self.custom_channel_combos.append(combo)
             cgl.addWidget(combo, idx, 1)
 
-            inv = QCheckBox("Ters (1 - x)")
+            inv = QCheckBox(tr("chk_invert"))
             self.custom_channel_inverts.append(inv)
             cgl.addWidget(inv, idx, 2)
 
-        self.custom_use_alpha = QCheckBox("Alpha (A) Kanalını Dahil Et (RGBA)")
+        self.custom_use_alpha = QCheckBox(tr("chk_alpha"))
         self.custom_use_alpha.setChecked(False)
         self.custom_use_alpha.toggled.connect(self._on_custom_alpha_toggled)
         cgl.addWidget(self.custom_use_alpha, 5, 0, 1, 3)
@@ -270,7 +271,7 @@ class ExportDialog(QDialog):
         )
         root.addWidget(self.progress)
 
-        self.status_banner = QLabel("Hazır — seçili şablona göre arka planda dışa aktarılacak.")
+        self.status_banner = QLabel(tr("export_ready"))
         self.status_banner.setProperty("role", "mono-muted")
         self.status_banner.setWordWrap(True)
         root.addWidget(self.status_banner)
@@ -279,19 +280,19 @@ class ExportDialog(QDialog):
         footer = QHBoxLayout()
         footer.addStretch(1)
 
-        self.cancel_btn = QPushButton("İptal")
+        self.cancel_btn = QPushButton(tr("btn_cancel"))
         self.cancel_btn.setProperty("variant", "danger")
         self.cancel_btn.setEnabled(False)
         self.cancel_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.cancel_btn.clicked.connect(self.cancel_export)
         footer.addWidget(self.cancel_btn)
 
-        self.close_btn = QPushButton("Kapat")
+        self.close_btn = QPushButton(tr("btn_close"))
         self.close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.close_btn.clicked.connect(self.reject)
         footer.addWidget(self.close_btn)
 
-        self.export_btn = QPushButton("Dışa Aktar")
+        self.export_btn = QPushButton(tr("btn_do_export"))
         self.export_btn.setProperty("variant", "primary")
         self.export_btn.setMinimumWidth(140)
         self.export_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -317,7 +318,7 @@ class ExportDialog(QDialog):
     def _on_preset_changed(self, _index: int) -> None:
         preset_id = str(self.preset_combo.currentData())
         preset = PACKER_PRESETS[preset_id]
-        self.preset_desc_lbl.setText(preset.description)
+        self.preset_desc_lbl.setText(tr_pack_preset_desc(preset_id, preset.description))
 
         if preset_id == "custom_packed":
             self.map_stack.setCurrentIndex(1)
@@ -441,7 +442,7 @@ class ExportDialog(QDialog):
         self.status_banner.setStyleSheet(
             f"color: {COLORS['text_secondary']}; background: transparent;"
         )
-        self.status_banner.setText("Arka plan GPU işçisi başlatılıyor...")
+        self.status_banner.setText(tr("export_starting"))
         self._set_running_ui(True)
 
         worker = ExportWorker(
@@ -469,7 +470,7 @@ class ExportDialog(QDialog):
             self.status_banner.setStyleSheet(
                 f"color: {COLORS['accent_amber']}; background: transparent;"
             )
-            self.status_banner.setText("İptal ediliyor — mevcut adımın bitmesi bekleniyor...")
+            self.status_banner.setText(tr("export_cancelling"))
 
     def wait_for_finished(self, timeout_ms: int = 30000) -> None:
         if self._worker is None or not self._worker.isRunning():
@@ -499,8 +500,13 @@ class ExportDialog(QDialog):
             f"color: {COLORS['status_ok']}; background: transparent;"
         )
         self.status_banner.setText(
-            f"Tamamlandı ({result.elapsed_ms:.1f} ms · {len(result.files)} dosya · "
-            f"{total_kb:.1f} KB): {names}"
+            tr(
+                "export_done",
+                ms=result.elapsed_ms,
+                n=len(result.files),
+                kb=total_kb,
+                names=names,
+            )
         )
 
     def _on_worker_cancelled(self, message: str) -> None:

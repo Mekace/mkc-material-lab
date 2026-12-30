@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 )
 
 from core.pbr import PBRChannel
+from ui.i18n import tr
 from ui.theme import COLORS, draw_blueprint_grid, mono_font
 from ui.viewport3d import Viewport3DWidget
 
@@ -201,7 +202,7 @@ class _BlueprintCanvas2D(QWidget):
             painter.drawText(
                 self.rect(),
                 Qt.AlignmentFlag.AlignCenter,
-                "BOŞ TUVAL — SOL PANELDE KATMAN EKLEYİN",
+                tr("canvas_empty"),
             )
             painter.end()
             return
@@ -419,46 +420,46 @@ class TextureViewport(QFrame):
         self._mode_group = QButtonGroup(self)
         self._mode_group.setExclusive(True)
 
-        self.single_btn = QPushButton("2D Tekli")
+        self.single_btn = QPushButton(tr("mode_2d_single"))
         self.single_btn.setCheckable(True)
         self.single_btn.setChecked(True)
         self.single_btn.setProperty("variant", "mode")
         self.single_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.single_btn.setToolTip("Tekli 2D önizleme (1)")
+        self.single_btn.setToolTip(tr("tip_single"))
         self.single_btn.clicked.connect(lambda: self.set_mode(ViewportMode.SINGLE_2D))
         self._mode_group.addButton(self.single_btn)
         tb_layout.addWidget(self.single_btn)
 
-        self.tiling_btn = QPushButton("2D 3×3 Tiling")
+        self.tiling_btn = QPushButton(tr("mode_2d_tiling"))
         self.tiling_btn.setCheckable(True)
         self.tiling_btn.setProperty("variant", "mode")
         self.tiling_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.tiling_btn.setToolTip("3×3 dikiş kontrolü önizlemesi (2)")
+        self.tiling_btn.setToolTip(tr("tip_tiling"))
         self.tiling_btn.clicked.connect(lambda: self.set_mode(ViewportMode.TILING_3X3))
         self._mode_group.addButton(self.tiling_btn)
         tb_layout.addWidget(self.tiling_btn)
 
-        self.pbr3d_btn = QPushButton("3D PBR")
+        self.pbr3d_btn = QPushButton(tr("mode_3d_pbr"))
         self.pbr3d_btn.setCheckable(True)
         self.pbr3d_btn.setProperty("variant", "mode")
         self.pbr3d_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.pbr3d_btn.setToolTip("3D PBR Küre/Küp ışıklandırmalı önizleme (3)")
+        self.pbr3d_btn.setToolTip(tr("tip_3d"))
         self.pbr3d_btn.clicked.connect(lambda: self.set_mode(ViewportMode.PBR_3D))
         self._mode_group.addButton(self.pbr3d_btn)
         tb_layout.addWidget(self.pbr3d_btn)
 
-        self.seam_btn = QPushButton("Dikiş")
+        self.seam_btn = QPushButton(tr("btn_seam"))
         self.seam_btn.setCheckable(True)
         self.seam_btn.setProperty("variant", "tool")
         self.seam_btn.setEnabled(False)
-        self.seam_btn.setToolTip("3×3 Tiling modunda karo birleşim (dikiş) çizgilerini göster (G)")
+        self.seam_btn.setToolTip(tr("tip_seam"))
         self.seam_btn.toggled.connect(self._on_seam_toggled)
         tb_layout.addWidget(self.seam_btn)
 
-        self.nearest_btn = QPushButton("NN")
+        self.nearest_btn = QPushButton(tr("btn_nn"))
         self.nearest_btn.setCheckable(True)
         self.nearest_btn.setProperty("variant", "tool")
-        self.nearest_btn.setToolTip("Nearest-Neighbor piksel keskinliği (<=128px Pixel Art'ta otomatik)")
+        self.nearest_btn.setToolTip(tr("tip_nn"))
         self.nearest_btn.toggled.connect(self._on_nearest_toggled)
         tb_layout.addWidget(self.nearest_btn)
 
@@ -489,16 +490,16 @@ class TextureViewport(QFrame):
         self.zoom_in_btn.clicked.connect(lambda: self.canvas.zoom_by(1.25))
         zl.addWidget(self.zoom_in_btn)
 
-        self.fit_btn = QPushButton("Sığdır")
+        self.fit_btn = QPushButton(tr("btn_fit"))
         self.fit_btn.setProperty("variant", "tool")
-        self.fit_btn.setMinimumWidth(56)
-        self.fit_btn.setToolTip("Görünümü Sığdır (F / Çift Tık)")
+        self.fit_btn.setMinimumWidth(52)
+        self.fit_btn.setToolTip(tr("tip_fit"))
         self.fit_btn.clicked.connect(self.fit_to_view)
         zl.addWidget(self.fit_btn)
 
         self.one_to_one_btn = QPushButton("1:1")
         self.one_to_one_btn.setProperty("variant", "tool")
-        self.one_to_one_btn.setToolTip("Gerçek Piksel Boyutu (%100)")
+        self.one_to_one_btn.setToolTip(tr("tip_1to1"))
         self.one_to_one_btn.clicked.connect(lambda: self.canvas.reset_100())
         zl.addWidget(self.one_to_one_btn)
 
@@ -520,9 +521,9 @@ class TextureViewport(QFrame):
         ch_layout.setContentsMargins(10, 4, 10, 4)
         ch_layout.setSpacing(5)
 
-        ch_lbl = QLabel("KANAL:")
-        ch_lbl.setProperty("role", "section-title")
-        ch_layout.addWidget(ch_lbl)
+        self.ch_lbl = QLabel(tr("lbl_channel"))
+        self.ch_lbl.setProperty("role", "section-title")
+        ch_layout.addWidget(self.ch_lbl)
 
         self._channel_group = QButtonGroup(self)
         self._channel_group.setExclusive(True)
@@ -564,12 +565,12 @@ class TextureViewport(QFrame):
         al.setContentsMargins(10, 5, 10, 5)
         al.setSpacing(8)
 
-        self.play_btn = QPushButton("▶ Oynat")
+        self.play_btn = QPushButton(tr("btn_play"))
         self.play_btn.setCheckable(True)
         self.play_btn.setProperty("variant", "tool")
         self.play_btn.setMinimumWidth(82)
         self.play_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.play_btn.setToolTip("u_time döngü animasyonunu oynat / duraklat")
+        self.play_btn.setToolTip(tr("tip_play"))
         self.play_btn.toggled.connect(self._on_play_toggled)
         al.addWidget(self.play_btn)
 
@@ -603,14 +604,37 @@ class TextureViewport(QFrame):
         )
         al.addWidget(self.fps_combo)
 
-        self.flipbook_btn = QPushButton("Flipbook...")
+        self.flipbook_btn = QPushButton(tr("btn_flipbook"))
         self.flipbook_btn.setProperty("variant", "tool")
         self.flipbook_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.flipbook_btn.setToolTip("Sprite Sheet (4×4, 8×8) veya Sıralı Kare dışa aktar (Ctrl+Shift+F)")
+        self.flipbook_btn.setToolTip(tr("tip_flipbook"))
         self.flipbook_btn.clicked.connect(self.flipbook_requested.emit)
         al.addWidget(self.flipbook_btn)
 
+        self.anim_bar = anim_bar
         root.addWidget(anim_bar)
+
+    def retranslate_ui(self) -> None:
+        self.single_btn.setText(tr("mode_2d_single"))
+        self.single_btn.setToolTip(tr("tip_single"))
+        self.tiling_btn.setText(tr("mode_2d_tiling"))
+        self.tiling_btn.setToolTip(tr("tip_tiling"))
+        self.pbr3d_btn.setText(tr("mode_3d_pbr"))
+        self.pbr3d_btn.setToolTip(tr("tip_3d"))
+        self.seam_btn.setText(tr("btn_seam"))
+        self.seam_btn.setToolTip(tr("tip_seam"))
+        self.nearest_btn.setText(tr("btn_nn"))
+        self.nearest_btn.setToolTip(tr("tip_nn"))
+        self.fit_btn.setText(tr("btn_fit"))
+        self.fit_btn.setToolTip(tr("tip_fit"))
+        self.one_to_one_btn.setToolTip(tr("tip_1to1"))
+        self.ch_lbl.setText(tr("lbl_channel"))
+        self.play_btn.setText(tr("btn_pause") if self.play_btn.isChecked() else tr("btn_play"))
+        self.play_btn.setToolTip(tr("tip_play"))
+        self.flipbook_btn.setText(tr("btn_flipbook"))
+        self.flipbook_btn.setToolTip(tr("tip_flipbook"))
+        self.canvas.update()
+        self.viewport3d.retranslate_ui()
 
     @property
     def mode(self) -> ViewportMode:
@@ -696,11 +720,11 @@ class TextureViewport(QFrame):
     def set_playing_state(self, playing: bool) -> None:
         self.play_btn.blockSignals(True)
         self.play_btn.setChecked(playing)
-        self.play_btn.setText("❚❚ Duraklat" if playing else "▶ Oynat")
+        self.play_btn.setText(tr("btn_pause") if playing else tr("btn_play"))
         self.play_btn.blockSignals(False)
 
     def _on_play_toggled(self, checked: bool) -> None:
-        self.play_btn.setText("❚❚ Duraklat" if checked else "▶ Oynat")
+        self.play_btn.setText(tr("btn_pause") if checked else tr("btn_play"))
         self.playback_toggled.emit(checked)
 
     def _on_time_slider_changed(self, val: int) -> None:

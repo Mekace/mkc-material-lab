@@ -34,6 +34,7 @@ from core.custom_glsl import CustomShaderStatus
 from core.layer import Layer
 from core.pbr import PBRChannel, PBRSettings
 from core.schema import ParamSpec, ParamType
+from ui.i18n import tr
 from ui.theme import COLORS
 
 
@@ -73,11 +74,11 @@ class _FloatParamControl(QWidget):
 
         top = QHBoxLayout()
         top.setSpacing(6)
-        label = QLabel(spec.label)
-        label.setProperty("role", "mono-muted")
+        self.title_label = QLabel(spec.label)
+        self.title_label.setProperty("role", "mono-muted")
         if spec.description:
-            label.setToolTip(spec.description)
-        top.addWidget(label, 1)
+            self.title_label.setToolTip(spec.description)
+        top.addWidget(self.title_label, 1)
 
         self.spin = QDoubleSpinBox()
         self.spin.setRange(self._min, self._max)
@@ -163,11 +164,11 @@ class _IntParamControl(QWidget):
 
         top = QHBoxLayout()
         top.setSpacing(6)
-        label = QLabel(spec.label)
-        label.setProperty("role", "mono-muted")
+        self.title_label = QLabel(spec.label)
+        self.title_label.setProperty("role", "mono-muted")
         if spec.description:
-            label.setToolTip(spec.description)
-        top.addWidget(label, 1)
+            self.title_label.setToolTip(spec.description)
+        top.addWidget(self.title_label, 1)
 
         self.spin = QSpinBox()
         self.spin.setRange(self._min, self._max)
@@ -233,9 +234,9 @@ class _ColorParamControl(QWidget):
         layout.setContentsMargins(0, 2, 0, 2)
         layout.setSpacing(8)
 
-        label = QLabel(spec.label)
-        label.setProperty("role", "mono-muted")
-        layout.addWidget(label, 1)
+        self.title_label = QLabel(spec.label)
+        self.title_label.setProperty("role", "mono-muted")
+        layout.addWidget(self.title_label, 1)
 
         self.hex_label = QLabel(self._color.name().upper())
         self.hex_label.setProperty("role", "mono")
@@ -307,19 +308,19 @@ class _PathParamControl(QWidget):
         self.edit.setMinimumWidth(0)
         self.edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         if "palette" in spec.name:
-            self.edit.setPlaceholderText(".hex / .gpl / .pal seçin veya sürükleyin...")
+            self.edit.setPlaceholderText(tr("ph_palette"))
         elif "svg" in spec.name:
-            self.edit.setPlaceholderText(".svg dosyası seçin veya sürükleyin...")
+            self.edit.setPlaceholderText(tr("ph_svg"))
         elif "shader" in spec.name:
-            self.edit.setPlaceholderText(".frag GLSL shader seçin veya sürükleyin...")
+            self.edit.setPlaceholderText(tr("ph_shader"))
         else:
-            self.edit.setPlaceholderText("Yerel dosya seçin...")
+            self.edit.setPlaceholderText(tr("ph_file"))
         self.edit.editingFinished.connect(
             lambda: self.value_changed.emit(self._spec.name, self.edit.text())
         )
         row.addWidget(self.edit, 1)
 
-        browse = QPushButton("Seç...")
+        browse = QPushButton(tr("btn_browse"))
         browse.setProperty("variant", "tool")
         browse.setCursor(Qt.CursorShape.PointingHandCursor)
         browse.clicked.connect(self._browse)
@@ -366,30 +367,30 @@ class _PBRSettingsEditor(QWidget):
         nl.setSpacing(6)
 
         nh = QHBoxLayout()
-        nt = QLabel("NORMAL HARİTASI (SOBEL / SCHARR)")
-        nt.setProperty("role", "section-title")
-        nh.addWidget(nt)
+        self.nt_lbl = QLabel(tr("pbr_sec_normal"))
+        self.nt_lbl.setProperty("role", "section-title")
+        nh.addWidget(self.nt_lbl)
         nh.addStretch(1)
-        reset_btn = QPushButton("Sıfırla")
-        reset_btn.setProperty("variant", "tool")
-        reset_btn.clicked.connect(self._reset_defaults)
-        nh.addWidget(reset_btn)
+        self.pbr_reset_btn = QPushButton(tr("btn_reset"))
+        self.pbr_reset_btn.setProperty("variant", "tool")
+        self.pbr_reset_btn.clicked.connect(self._reset_defaults)
+        nh.addWidget(self.pbr_reset_btn)
         nl.addLayout(nh)
 
         self.normal_strength = _FloatParamControl(
-            ParamSpec("normal_strength", "Normal Gücü", ParamType.FLOAT, 3.0, 0.0, 15.0, 0.1),
+            ParamSpec("normal_strength", tr("pbr_normal_strength"), ParamType.FLOAT, 3.0, 0.0, 15.0, 0.1),
             self._settings.normal_strength,
         )
         self.normal_strength.value_changed.connect(self._on_field_changed)
         nl.addWidget(self.normal_strength)
 
         kern_row = QHBoxLayout()
-        kern_lbl = QLabel("Operatör")
-        kern_lbl.setProperty("role", "mono-muted")
-        kern_row.addWidget(kern_lbl)
+        self.kern_lbl = QLabel(tr("pbr_operator"))
+        self.kern_lbl.setProperty("role", "mono-muted")
+        kern_row.addWidget(self.kern_lbl)
         self.normal_kernel = QComboBox()
-        self.normal_kernel.addItem("Sobel (3×3)", 0)
-        self.normal_kernel.addItem("Scharr (Yüksek İzotropi)", 1)
+        self.normal_kernel.addItem(tr("pbr_sobel"), 0)
+        self.normal_kernel.addItem(tr("pbr_scharr"), 1)
         self.normal_kernel.setCurrentIndex(self._settings.normal_kernel)
         self.normal_kernel.currentIndexChanged.connect(
             lambda idx: self._on_field_changed("normal_kernel", idx)
@@ -397,7 +398,7 @@ class _PBRSettingsEditor(QWidget):
         kern_row.addWidget(self.normal_kernel, 1)
         nl.addLayout(kern_row)
 
-        self.normal_flip_y = QCheckBox("DirectX (-Y Yeşil Kanal Ters)")
+        self.normal_flip_y = QCheckBox(tr("pbr_flip_y"))
         self.normal_flip_y.setChecked(self._settings.normal_flip_y)
         self.normal_flip_y.toggled.connect(lambda v: self._on_field_changed("normal_flip_y", v))
         nl.addWidget(self.normal_flip_y)
@@ -410,39 +411,39 @@ class _PBRSettingsEditor(QWidget):
         rml.setContentsMargins(10, 8, 10, 10)
         rml.setSpacing(6)
 
-        rmt = QLabel("ROUGHNESS & METALLIC")
-        rmt.setProperty("role", "section-title")
-        rml.addWidget(rmt)
+        self.rmt_lbl = QLabel(tr("pbr_sec_rm"))
+        self.rmt_lbl.setProperty("role", "section-title")
+        rml.addWidget(self.rmt_lbl)
 
         self.roughness_base = _FloatParamControl(
-            ParamSpec("roughness_base", "Baz Roughness", ParamType.FLOAT, 0.55, 0.0, 1.0, 0.01),
+            ParamSpec("roughness_base", tr("pbr_rough_base"), ParamType.FLOAT, 0.55, 0.0, 1.0, 0.01),
             self._settings.roughness_base,
         )
         self.roughness_base.value_changed.connect(self._on_field_changed)
         rml.addWidget(self.roughness_base)
 
         self.roughness_contrast = _FloatParamControl(
-            ParamSpec("roughness_contrast", "Roughness Kontrast", ParamType.FLOAT, 1.0, 0.0, 3.0, 0.05),
+            ParamSpec("roughness_contrast", tr("pbr_rough_contrast"), ParamType.FLOAT, 1.0, 0.0, 3.0, 0.05),
             self._settings.roughness_contrast,
         )
         self.roughness_contrast.value_changed.connect(self._on_field_changed)
         rml.addWidget(self.roughness_contrast)
 
         self.roughness_min = _FloatParamControl(
-            ParamSpec("roughness_min", "Min Roughness", ParamType.FLOAT, 0.08, 0.0, 1.0, 0.01),
+            ParamSpec("roughness_min", tr("pbr_rough_min"), ParamType.FLOAT, 0.08, 0.0, 1.0, 0.01),
             self._settings.roughness_min,
         )
         self.roughness_min.value_changed.connect(self._on_field_changed)
         rml.addWidget(self.roughness_min)
 
         self.roughness_max = _FloatParamControl(
-            ParamSpec("roughness_max", "Max Roughness", ParamType.FLOAT, 0.95, 0.0, 1.0, 0.01),
+            ParamSpec("roughness_max", tr("pbr_rough_max"), ParamType.FLOAT, 0.95, 0.0, 1.0, 0.01),
             self._settings.roughness_max,
         )
         self.roughness_max.value_changed.connect(self._on_field_changed)
         rml.addWidget(self.roughness_max)
 
-        self.roughness_invert = QCheckBox("Yüksekliği Ters Çevir (Çukurlar Mat)")
+        self.roughness_invert = QCheckBox(tr("pbr_rough_invert"))
         self.roughness_invert.setChecked(self._settings.roughness_invert)
         self.roughness_invert.toggled.connect(
             lambda v: self._on_field_changed("roughness_invert", v)
@@ -450,7 +451,7 @@ class _PBRSettingsEditor(QWidget):
         rml.addWidget(self.roughness_invert)
 
         self.metallic = _FloatParamControl(
-            ParamSpec("metallic", "Metallic", ParamType.FLOAT, 0.0, 0.0, 1.0, 0.01),
+            ParamSpec("metallic", tr("pbr_metallic"), ParamType.FLOAT, 0.0, 0.0, 1.0, 0.01),
             self._settings.metallic,
         )
         self.metallic.value_changed.connect(self._on_field_changed)
@@ -464,26 +465,26 @@ class _PBRSettingsEditor(QWidget):
         aol.setContentsMargins(10, 8, 10, 10)
         aol.setSpacing(6)
 
-        aot = QLabel("AMBIENT OCCLUSION (AO)")
-        aot.setProperty("role", "section-title")
-        aol.addWidget(aot)
+        self.aot_lbl = QLabel(tr("pbr_sec_ao"))
+        self.aot_lbl.setProperty("role", "section-title")
+        aol.addWidget(self.aot_lbl)
 
         self.ao_radius = _FloatParamControl(
-            ParamSpec("ao_radius", "AO Yarıçapı (px)", ParamType.FLOAT, 14.0, 1.0, 48.0, 1.0),
+            ParamSpec("ao_radius", tr("pbr_ao_radius"), ParamType.FLOAT, 14.0, 1.0, 48.0, 1.0),
             self._settings.ao_radius,
         )
         self.ao_radius.value_changed.connect(self._on_field_changed)
         aol.addWidget(self.ao_radius)
 
         self.ao_strength = _FloatParamControl(
-            ParamSpec("ao_strength", "AO Gücü", ParamType.FLOAT, 1.35, 0.0, 4.0, 0.05),
+            ParamSpec("ao_strength", tr("pbr_ao_strength"), ParamType.FLOAT, 1.35, 0.0, 4.0, 0.05),
             self._settings.ao_strength,
         )
         self.ao_strength.value_changed.connect(self._on_field_changed)
         aol.addWidget(self.ao_strength)
 
         self.ao_bias = _FloatParamControl(
-            ParamSpec("ao_bias", "AO Eşiği (Bias)", ParamType.FLOAT, 0.02, 0.0, 0.25, 0.01),
+            ParamSpec("ao_bias", tr("pbr_ao_bias"), ParamType.FLOAT, 0.02, 0.0, 0.25, 0.01),
             self._settings.ao_bias,
         )
         self.ao_bias.value_changed.connect(self._on_field_changed)
@@ -497,26 +498,26 @@ class _PBRSettingsEditor(QWidget):
         albl.setContentsMargins(10, 8, 10, 10)
         albl.setSpacing(6)
 
-        albt = QLabel("ALBEDO RENKLENDİRME")
-        albt.setProperty("role", "section-title")
-        albl.addWidget(albt)
+        self.albt_lbl = QLabel(tr("pbr_sec_albedo"))
+        self.albt_lbl.setProperty("role", "section-title")
+        albl.addWidget(self.albt_lbl)
 
         self.albedo_tint_strength = _FloatParamControl(
-            ParamSpec("albedo_tint_strength", "Height Ton Gücü", ParamType.FLOAT, 0.0, 0.0, 1.0, 0.02),
+            ParamSpec("albedo_tint_strength", tr("pbr_tint_strength"), ParamType.FLOAT, 0.0, 0.0, 1.0, 0.02),
             self._settings.albedo_tint_strength,
         )
         self.albedo_tint_strength.value_changed.connect(self._on_field_changed)
         albl.addWidget(self.albedo_tint_strength)
 
         self.albedo_color_dark = _ColorParamControl(
-            ParamSpec("albedo_color_dark", "Koyu Ton", ParamType.COLOR, self._settings.albedo_color_dark),
+            ParamSpec("albedo_color_dark", tr("pbr_dark_tone"), ParamType.COLOR, self._settings.albedo_color_dark),
             self._settings.albedo_color_dark,
         )
         self.albedo_color_dark.value_changed.connect(self._on_field_changed)
         albl.addWidget(self.albedo_color_dark)
 
         self.albedo_color_light = _ColorParamControl(
-            ParamSpec("albedo_color_light", "Açık Ton", ParamType.COLOR, self._settings.albedo_color_light),
+            ParamSpec("albedo_color_light", tr("pbr_light_tone"), ParamType.COLOR, self._settings.albedo_color_light),
             self._settings.albedo_color_light,
         )
         self.albedo_color_light.value_changed.connect(self._on_field_changed)
@@ -524,6 +525,30 @@ class _PBRSettingsEditor(QWidget):
 
         root.addWidget(alb_card)
         root.addStretch(1)
+
+    def retranslate_ui(self) -> None:
+        self.nt_lbl.setText(tr("pbr_sec_normal"))
+        self.pbr_reset_btn.setText(tr("btn_reset"))
+        self.normal_strength.title_label.setText(tr("pbr_normal_strength"))
+        self.kern_lbl.setText(tr("pbr_operator"))
+        self.normal_kernel.setItemText(0, tr("pbr_sobel"))
+        self.normal_kernel.setItemText(1, tr("pbr_scharr"))
+        self.normal_flip_y.setText(tr("pbr_flip_y"))
+        self.rmt_lbl.setText(tr("pbr_sec_rm"))
+        self.roughness_base.title_label.setText(tr("pbr_rough_base"))
+        self.roughness_contrast.title_label.setText(tr("pbr_rough_contrast"))
+        self.roughness_min.title_label.setText(tr("pbr_rough_min"))
+        self.roughness_max.title_label.setText(tr("pbr_rough_max"))
+        self.roughness_invert.setText(tr("pbr_rough_invert"))
+        self.metallic.title_label.setText(tr("pbr_metallic"))
+        self.aot_lbl.setText(tr("pbr_sec_ao"))
+        self.ao_radius.title_label.setText(tr("pbr_ao_radius"))
+        self.ao_strength.title_label.setText(tr("pbr_ao_strength"))
+        self.ao_bias.title_label.setText(tr("pbr_ao_bias"))
+        self.albt_lbl.setText(tr("pbr_sec_albedo"))
+        self.albedo_tint_strength.title_label.setText(tr("pbr_tint_strength"))
+        self.albedo_color_dark.title_label.setText(tr("pbr_dark_tone"))
+        self.albedo_color_light.title_label.setText(tr("pbr_light_tone"))
 
     def set_settings(self, settings: PBRSettings) -> None:
         self._syncing = True
@@ -589,9 +614,9 @@ class InspectorPanel(QFrame):
 
         # Panel header + segmented Inspector / PBR tab switcher
         header = QHBoxLayout()
-        title = QLabel("ÖZELLİK DENETÇİSİ")
-        title.setProperty("role", "panel-title")
-        header.addWidget(title)
+        self.panel_title_lbl = QLabel(tr("panel_inspector"))
+        self.panel_title_lbl.setProperty("role", "panel-title")
+        header.addWidget(self.panel_title_lbl)
         header.addStretch(1)
         self.type_badge = QLabel("—")
         self.type_badge.setProperty("role", "badge")
@@ -603,7 +628,7 @@ class InspectorPanel(QFrame):
         self._tab_group = QButtonGroup(self)
         self._tab_group.setExclusive(True)
 
-        self.layer_tab_btn = QPushButton("Katman")
+        self.layer_tab_btn = QPushButton(tr("tab_layer"))
         self.layer_tab_btn.setCheckable(True)
         self.layer_tab_btn.setChecked(True)
         self.layer_tab_btn.setProperty("variant", "mode")
@@ -612,7 +637,7 @@ class InspectorPanel(QFrame):
         self._tab_group.addButton(self.layer_tab_btn)
         tab_row.addWidget(self.layer_tab_btn, 1)
 
-        self.pbr_tab_btn = QPushButton("PBR Türetme")
+        self.pbr_tab_btn = QPushButton(tr("tab_pbr"))
         self.pbr_tab_btn.setCheckable(True)
         self.pbr_tab_btn.setProperty("variant", "mode")
         self.pbr_tab_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -654,21 +679,21 @@ class InspectorPanel(QFrame):
         root.addWidget(div)
 
         # Bottom Export & Output Resolution Card
-        export_card = QFrame()
-        export_card.setProperty("card", True)
-        exp_layout = QVBoxLayout(export_card)
+        self.export_card = QFrame()
+        self.export_card.setProperty("card", True)
+        exp_layout = QVBoxLayout(self.export_card)
         exp_layout.setContentsMargins(10, 8, 10, 10)
         exp_layout.setSpacing(8)
 
-        exp_title = QLabel("ÇIKTI VE DIŞA AKTARMA")
-        exp_title.setProperty("role", "section-title")
-        exp_layout.addWidget(exp_title)
+        self.exp_title_lbl = QLabel(tr("sec_export"))
+        self.exp_title_lbl.setProperty("role", "section-title")
+        exp_layout.addWidget(self.exp_title_lbl)
 
         res_row = QHBoxLayout()
         res_row.setSpacing(8)
-        res_lbl = QLabel("Çözünürlük")
-        res_lbl.setProperty("role", "mono-muted")
-        res_row.addWidget(res_lbl)
+        self.res_lbl = QLabel(tr("lbl_resolution"))
+        self.res_lbl.setProperty("role", "mono-muted")
+        res_row.addWidget(self.res_lbl)
 
         self.res_combo = QComboBox()
         for label, size in STANDARD_RESOLUTIONS:
@@ -679,16 +704,16 @@ class InspectorPanel(QFrame):
         exp_layout.addLayout(res_row)
 
         fmt_row = QHBoxLayout()
-        fmt_lbl = QLabel("Formatlar")
-        fmt_lbl.setProperty("role", "mono-muted")
-        fmt_row.addWidget(fmt_lbl)
+        self.fmt_lbl = QLabel(tr("lbl_formats"))
+        self.fmt_lbl.setProperty("role", "mono-muted")
+        fmt_row.addWidget(self.fmt_lbl)
         fmt_row.addStretch(1)
         self.fmt_badge = QLabel("PNG 8/16 · TGA · TIFF")
         self.fmt_badge.setProperty("role", "badge")
         fmt_row.addWidget(self.fmt_badge)
         exp_layout.addLayout(fmt_row)
 
-        self.export_dialog_btn = QPushButton("Dışa Aktar (Channel Packer)...")
+        self.export_dialog_btn = QPushButton(tr("btn_export_packer"))
         self.export_dialog_btn.setProperty("variant", "primary")
         self.export_dialog_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.export_dialog_btn.clicked.connect(self.export_dialog_requested.emit)
@@ -696,21 +721,35 @@ class InspectorPanel(QFrame):
 
         quick_row = QHBoxLayout()
         quick_row.setSpacing(6)
-        self.batch_btn = QPushButton("Batch Seed...")
+        self.batch_btn = QPushButton(tr("btn_batch_seed"))
         self.batch_btn.setProperty("variant", "tool")
-        self.batch_btn.setToolTip("Aynı grafikten N adet Seed varyasyonu üret (Ctrl+B)")
+        self.batch_btn.setToolTip(tr("tip_batch_seed"))
         self.batch_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.batch_btn.clicked.connect(self.batch_seed_requested.emit)
         quick_row.addWidget(self.batch_btn, 1)
 
-        self.export_btn = QPushButton("Hızlı PNG...")
+        self.export_btn = QPushButton(tr("btn_quick_png"))
         self.export_btn.setProperty("variant", "tool")
         self.export_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.export_btn.clicked.connect(self.export_png_requested.emit)
         quick_row.addWidget(self.export_btn, 1)
         exp_layout.addLayout(quick_row)
 
-        root.addWidget(export_card)
+        root.addWidget(self.export_card)
+        self._active_channel: PBRChannel = PBRChannel.COMPOSITE
+
+    def retranslate_ui(self) -> None:
+        self.panel_title_lbl.setText(tr("panel_inspector"))
+        self.layer_tab_btn.setText(tr("tab_layer"))
+        self.pbr_tab_btn.setText(tr("tab_pbr"))
+        self.exp_title_lbl.setText(tr("sec_export"))
+        self.res_lbl.setText(tr("lbl_resolution"))
+        self.fmt_lbl.setText(tr("lbl_formats"))
+        self.export_dialog_btn.setText(tr("btn_export_packer"))
+        self.batch_btn.setText(tr("btn_batch_seed"))
+        self.batch_btn.setToolTip(tr("tip_batch_seed"))
+        self.set_active_channel(self._active_channel)
+        self.pbr_editor.retranslate_ui()
 
     def set_active_tab(self, index: int) -> None:
         idx = 1 if index == 1 else 0
@@ -722,10 +761,11 @@ class InspectorPanel(QFrame):
         self.pbr_editor.set_settings(settings)
 
     def set_active_channel(self, channel: PBRChannel) -> None:
+        self._active_channel = channel
         if channel == PBRChannel.COMPOSITE:
-            self.export_btn.setText("Hızlı PNG Kaydet...")
+            self.export_btn.setText(tr("btn_quick_png"))
         else:
-            self.export_btn.setText(f"Hızlı PNG ({channel.label})...")
+            self.export_btn.setText(tr("btn_quick_png_ch", channel=channel.label))
 
     def set_resolution(self, resolution: tuple[int, int]) -> None:
         self._syncing = True
@@ -753,7 +793,7 @@ class InspectorPanel(QFrame):
             if layer is None:
                 self._layer_id = None
                 self.type_badge.setText("—")
-                empty = QLabel("Özelliklerini düzenlemek için\nsol panelden bir katman seçin.")
+                empty = QLabel(tr("empty_inspector"))
                 empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
                 empty.setProperty("role", "mono-muted")
                 empty.setStyleSheet(
@@ -773,7 +813,7 @@ class InspectorPanel(QFrame):
             ident_layout.setContentsMargins(10, 8, 10, 10)
             ident_layout.setSpacing(6)
 
-            name_lbl = QLabel("KATMAN ADI")
+            name_lbl = QLabel(tr("sec_layer_name"))
             name_lbl.setProperty("role", "section-title")
             ident_layout.addWidget(name_lbl)
 
@@ -783,7 +823,7 @@ class InspectorPanel(QFrame):
 
             seed_row = QHBoxLayout()
             seed_row.setSpacing(6)
-            seed_lbl = QLabel("Seed")
+            seed_lbl = QLabel(tr("lbl_seed"))
             seed_lbl.setProperty("role", "mono-muted")
             seed_row.addWidget(seed_lbl)
 
@@ -793,9 +833,9 @@ class InspectorPanel(QFrame):
             self.seed_spin.valueChanged.connect(self._on_seed_changed)
             seed_row.addWidget(self.seed_spin, 1)
 
-            rand_btn = QPushButton("Rastgele")
+            rand_btn = QPushButton(tr("btn_random"))
             rand_btn.setProperty("variant", "tool")
-            rand_btn.setToolTip("Yeni rastgele Seed üret")
+            rand_btn.setToolTip(tr("tip_random"))
             rand_btn.clicked.connect(self._randomize_seed)
             seed_row.addWidget(rand_btn)
             ident_layout.addLayout(seed_row)
@@ -811,14 +851,14 @@ class InspectorPanel(QFrame):
             params_layout.setSpacing(6)
 
             p_header = QHBoxLayout()
-            p_title = QLabel("PARAMETRELER")
+            p_title = QLabel(tr("sec_params"))
             p_title.setProperty("role", "section-title")
             p_header.addWidget(p_title)
             p_header.addStretch(1)
 
-            reset_btn = QPushButton("Sıfırla")
+            reset_btn = QPushButton(tr("btn_reset"))
             reset_btn.setProperty("variant", "tool")
-            reset_btn.setToolTip("Katman parametrelerini varsayılana sıfırla")
+            reset_btn.setToolTip(tr("tip_reset_params"))
             reset_btn.clicked.connect(self._on_reset_clicked)
             p_header.addWidget(reset_btn)
             params_layout.addLayout(p_header)
@@ -854,27 +894,27 @@ class InspectorPanel(QFrame):
 
         hdr = QHBoxLayout()
         hdr.setSpacing(6)
-        title = QLabel("GLSL SHADER")
+        title = QLabel(tr("sec_glsl"))
         title.setProperty("role", "section-title")
         hdr.addWidget(title)
         hdr.addStretch(1)
 
         if status is not None and status.ok:
-            st_lbl = QLabel("BAŞARILI")
+            st_lbl = QLabel(tr("glsl_ok"))
             st_color = COLORS["status_ok"]
         elif status is not None and status.path:
-            st_lbl = QLabel("HATA")
+            st_lbl = QLabel(tr("glsl_err"))
             st_color = COLORS["danger_hover"]
         else:
-            st_lbl = QLabel("BEKLİYOR")
+            st_lbl = QLabel(tr("glsl_idle"))
             st_color = COLORS["text_muted"]
         st_lbl.setProperty("role", "mono")
         st_lbl.setStyleSheet(f"color: {st_color}; font-weight: 700; background: transparent;")
         hdr.addWidget(st_lbl)
 
-        reload_btn = QPushButton("Derle")
+        reload_btn = QPushButton(tr("btn_compile"))
         reload_btn.setProperty("variant", "tool")
-        reload_btn.setToolTip("Harici .frag shader dosyasını diskten yeniden derle")
+        reload_btn.setToolTip(tr("tip_compile"))
         reload_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         reload_btn.clicked.connect(
             lambda: self._layer_id and self.custom_shader_reload_requested.emit(self._layer_id)
@@ -889,12 +929,12 @@ class InspectorPanel(QFrame):
                 self._param_widgets[spec.name] = widget
                 layout.addWidget(widget)
         else:
-            hint = QLabel("Algılanan özel uniform yok (float/int/bool/vec3 desteklenir).")
+            hint = QLabel(tr("glsl_no_uniforms"))
             hint.setProperty("role", "mono-muted")
             hint.setWordWrap(True)
             layout.addWidget(hint)
 
-        log_lbl = QLabel("DERLEME LOGU")
+        log_lbl = QLabel(tr("sec_compile_log"))
         log_lbl.setProperty("role", "section-title")
         layout.addWidget(log_lbl)
 
@@ -903,7 +943,7 @@ class InspectorPanel(QFrame):
         log_box.setMinimumHeight(86)
         log_box.setMaximumHeight(140)
         log_box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
-        log_text = status.log if status is not None else "Henüz derlenmedi."
+        log_text = status.log if status is not None else tr("glsl_not_compiled")
         log_box.setPlainText(log_text)
         border_col = (
             COLORS["danger"]
