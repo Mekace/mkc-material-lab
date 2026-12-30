@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ui.i18n import tr
+from ui.i18n import get_language, tr
 from ui.theme import COLORS, mkc_logo_pixmap
 
 
@@ -42,6 +42,7 @@ class SpotlightTourOverlay(QWidget):
     """Full-window Driver.js-style spotlight cutout & floating guide popover."""
 
     tour_finished = Signal(bool)  # True = completed all steps, False = skipped/closed
+    language_requested = Signal(str)  # "en" | "tr"
 
     def __init__(
         self,
@@ -94,6 +95,23 @@ class SpotlightTourOverlay(QWidget):
         self.step_badge = QLabel("STEP 1 / 8")
         self.step_badge.setProperty("role", "badge")
         hdr.addWidget(self.step_badge)
+
+        # Inline EN / TR toggle so users can switch language directly inside the tour
+        self.lang_en_btn = QPushButton("EN")
+        self.lang_en_btn.setCheckable(True)
+        self.lang_en_btn.setProperty("variant", "pill")
+        self.lang_en_btn.setFixedHeight(22)
+        self.lang_en_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.lang_en_btn.clicked.connect(lambda: self.language_requested.emit("en"))
+        hdr.addWidget(self.lang_en_btn)
+
+        self.lang_tr_btn = QPushButton("TR")
+        self.lang_tr_btn.setCheckable(True)
+        self.lang_tr_btn.setProperty("variant", "pill")
+        self.lang_tr_btn.setFixedHeight(22)
+        self.lang_tr_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.lang_tr_btn.clicked.connect(lambda: self.language_requested.emit("tr"))
+        hdr.addWidget(self.lang_tr_btn)
 
         hdr.addStretch(1)
 
@@ -257,6 +275,13 @@ class SpotlightTourOverlay(QWidget):
         is_last = self._index == total - 1
 
         self.step_badge.setText(tr("tour_step_badge", cur=self._index + 1, total=total))
+        active_lang = get_language()
+        self.lang_en_btn.blockSignals(True)
+        self.lang_tr_btn.blockSignals(True)
+        self.lang_en_btn.setChecked(active_lang == "en")
+        self.lang_tr_btn.setChecked(active_lang == "tr")
+        self.lang_en_btn.blockSignals(False)
+        self.lang_tr_btn.blockSignals(False)
         self.title_lbl.setText(tr(step.title_key))
         self.body_lbl.setText(tr(step.body_key))
         self.tip_lbl.setText(tr(step.tip_key))

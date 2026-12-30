@@ -558,6 +558,7 @@ class MainWindow(QMainWindow):
             on_close_restore=self._restore_tabs_after_tour,
         )
         self.tour_overlay.tour_finished.connect(self._on_tour_finished)
+        self.tour_overlay.language_requested.connect(self.set_ui_language)
 
     def start_onboarding_tour(self) -> None:
         """Open or replay the Driver.js-style interactive onboarding tour anytime."""

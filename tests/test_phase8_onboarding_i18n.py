@@ -129,15 +129,17 @@ def test_spotlight_onboarding_tour_first_run_navigation_replay_and_screenshots(
         assert not tour.card.geometry().intersects(tour._spotlight_rect)
         window.grab().save(str(OUTPUT_DIR / "tour_step2_spotlight_en.png"))
 
-        # 3) Live EN -> TR switch while tour is active
-        window.set_ui_language("tr")
+        # 3) Live EN -> TR switch directly via the inline TR button inside the tour card!
+        tour.lang_tr_btn.click()
         app.processEvents()
+        assert tour.lang_tr_btn.isChecked() is True
+        assert window.lang_tr_btn.isChecked() is True
         assert "ADIM 2 / 8" == tour.step_badge.text()
         assert "Sıfırdan Materyal" in tour.title_lbl.text()
         window.grab().save(str(OUTPUT_DIR / "tour_step2_spotlight_tr.png"))
 
-        # Switch back to EN and test Back + walking all remaining steps
-        window.set_ui_language("en")
+        # Switch back to EN via inline EN button
+        tour.lang_en_btn.click()
         tour.prev_step()
         assert tour.current_index == 0
 
