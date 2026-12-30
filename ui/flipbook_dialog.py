@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEventLoop, Qt, QTimer
+from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
-    QApplication,
     QComboBox,
     QDialog,
     QFileDialog,
@@ -30,9 +30,9 @@ from exporters.flipbook import (
     FlipbookConfig,
     FlipbookExportResult,
     FlipbookMode,
-    export_flipbook,
 )
 from exporters.formats import ExportFormat
+from ui.export_worker import ExportJobKind, ExportWorker
 from ui.theme import COLORS
 
 
@@ -75,6 +75,9 @@ class FlipbookDialog(QDialog):
         self._stack = stack
         self._pbr_settings = pbr_settings
         self._syncing = False
+        self._worker: ExportWorker | None = None
+        self._last_error: str | None = None
+        self._was_cancelled: bool = False
         self.last_result: FlipbookExportResult | None = None
 
         root = QVBoxLayout(self)
@@ -225,6 +228,14 @@ class FlipbookDialog(QDialog):
 
         footer = QHBoxLayout()
         footer.addStretch(1)
+
+        self.cancel_btn = QPushButton("İptal")
+        self.cancel_btn.setProperty("variant", "danger")
+        self.cancel_btn.setEnabled(False)
+        self.cancel_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.cancel_btn.clicked.connect(self.cancel_export)
+        footer.addWidget(self.cancel_btn)
+
         close_btn = QPushButton("Kapat")
         close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         close_btn.clicked.connect(self.reject)
@@ -297,40 +308,131 @@ class FlipbookDialog(QDialog):
             channel=PBRChannel(self.channel_combo.currentData()),
         )
 
-    def run_flipbook(self) -> FlipbookExportResult:
+    @property
+    def is_running(self) -> bool:
+        return self._worker is not None and self._worker.isRunning()
+
+    @property
+    def was_cancelled(self) -> bool:
+        return self._was_cancelled
+
+    def _set_running_ui(self, running: bool) -> None:
+        self.run_btn.setEnabled(not running)
+        self.cancel_btn.setEnabled(running)
+
+    def start_flipbook_async(self, *, show_error_box: bool = True) -> ExportWorker:
+        """Start Flipbook export asynchronously on an isolated thread-local EGL context."""
+        if self.is_running:
+            assert self._worker is not None
+            return self._worker
+
         config = self.build_config()
         total = config.frame_count or (config.cols * config.rows)
+        self._last_error = None
+        self._was_cancelled = False
+        self.last_result = None
         self.progress.setRange(0, total)
         self.progress.setValue(0)
-
-        def _on_prog(cur: int, _tot: int, _t: float) -> None:
-            self.progress.setValue(cur)
-            QApplication.processEvents()
-
-        result = export_flipbook(
-            self._engine,
-            self._stack,
-            self._pbr_settings,
-            config,
-            progress_cb=_on_prog,
+        self.status_lbl.setStyleSheet(
+            f"color: {COLORS['text_secondary']}; background: transparent;"
         )
+        self.status_lbl.setText(f"Arka plan GPU işçisi başlatılıyor (0/{total})...")
+        self._set_running_ui(True)
+
+        worker = ExportWorker(
+            ExportJobKind.FLIPBOOK,
+            self._stack.to_dict(),
+            self._pbr_settings.to_dict(),
+            config,
+            parent=self,
+        )
+        worker.progress_changed.connect(self._on_worker_progress)
+        worker.succeeded.connect(self._on_worker_succeeded)
+        worker.cancelled.connect(self._on_worker_cancelled)
+        worker.failed.connect(
+            lambda msg, show=show_error_box: self._on_worker_failed(msg, show_box=show)
+        )
+        worker.finished.connect(self._on_worker_finished)
+        self._worker = worker
+        worker.start()
+        return worker
+
+    def cancel_export(self) -> None:
+        if self._worker is not None and self._worker.isRunning():
+            self._worker.request_cancel()
+            self.cancel_btn.setEnabled(False)
+            self.status_lbl.setStyleSheet(
+                f"color: {COLORS['accent_amber']}; background: transparent;"
+            )
+            self.status_lbl.setText("İptal ediliyor — mevcut karenin bitmesi bekleniyor...")
+
+    def wait_for_finished(self, timeout_ms: int = 30000) -> None:
+        if self._worker is None or not self._worker.isRunning():
+            return
+        loop = QEventLoop(self)
+        self._worker.finished.connect(loop.quit)
+        timer = QTimer(self)
+        timer.setSingleShot(True)
+        timer.timeout.connect(loop.quit)
+        timer.start(timeout_ms)
+        if self._worker.isRunning():
+            loop.exec()
+        timer.stop()
+
+    def _on_worker_progress(self, current: int, total: int, message: str) -> None:
+        self.progress.setRange(0, max(1, total))
+        self.progress.setValue(current)
+        self.status_lbl.setText(message)
+
+    def _on_worker_succeeded(self, result: FlipbookExportResult) -> None:
         self.last_result = result
+        self.progress.setRange(0, max(1, result.frame_count))
+        self.progress.setValue(result.frame_count)
         self.status_lbl.setStyleSheet(f"color: {COLORS['status_ok']}; background: transparent;")
         self.status_lbl.setText(
             f"Tamamlandı ({result.elapsed_ms:.1f} ms): {result.frame_count} kare, "
             f"{len(result.files)} dosya ({result.sheet_resolution[0]}×{result.sheet_resolution[1]})"
         )
-        return result
+
+    def _on_worker_cancelled(self, message: str) -> None:
+        self._was_cancelled = True
+        self.status_lbl.setStyleSheet(
+            f"color: {COLORS['accent_amber']}; background: transparent;"
+        )
+        self.status_lbl.setText(message)
+
+    def _on_worker_failed(self, message: str, *, show_box: bool = True) -> None:
+        self._last_error = message
+        self.status_lbl.setStyleSheet(
+            f"color: {COLORS['danger_hover']}; background: transparent;"
+        )
+        self.status_lbl.setText(f"Hata: {message}")
+        if show_box:
+            QMessageBox.critical(self, "Flipbook Hatası", message)
+
+    def _on_worker_finished(self) -> None:
+        self._set_running_ui(False)
+
+    def run_flipbook(self) -> FlipbookExportResult:
+        self.start_flipbook_async(show_error_box=False)
+        self.wait_for_finished()
+        if self._last_error is not None:
+            raise RuntimeError(self._last_error)
+        if self.last_result is None:
+            raise RuntimeError("Flipbook dışa aktarımı iptal edildi veya sonuç üretemedi.")
+        return self.last_result
 
     def _on_run_clicked(self) -> None:
-        self.run_btn.setEnabled(False)
-        try:
-            self.run_flipbook()
-        except Exception as exc:  # noqa: BLE001
-            self.status_lbl.setStyleSheet(
-                f"color: {COLORS['danger_hover']}; background: transparent;"
-            )
-            self.status_lbl.setText(f"Hata: {exc}")
-            QMessageBox.critical(self, "Flipbook Hatası", str(exc))
-        finally:
-            self.run_btn.setEnabled(True)
+        self.start_flipbook_async(show_error_box=True)
+
+    def reject(self) -> None:
+        if self.is_running and self._worker is not None:
+            self.cancel_export()
+            self._worker.wait(5000)
+        super().reject()
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        if self.is_running and self._worker is not None:
+            self.cancel_export()
+            self._worker.wait(5000)
+        super().closeEvent(event)

@@ -33,6 +33,9 @@ htmlcov/
 .tox/
 tests/output/
 
+# Project scratch / internal memory log
+memory.md
+
 # Local user exports & scratch outputs
 *.tga
 *.tif

@@ -7,7 +7,16 @@ import time
 
 import numpy as np
 from PySide6.QtCore import QRectF, Qt, QTimer
-from PySide6.QtGui import QAction, QCloseEvent, QDragEnterEvent, QDropEvent, QImage, QKeySequence, QPainter
+from PySide6.QtGui import (
+    QAction,
+    QCloseEvent,
+    QDragEnterEvent,
+    QDropEvent,
+    QImage,
+    QKeySequence,
+    QPainter,
+    QUndoStack,
+)
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -25,7 +34,7 @@ from PySide6.QtWidgets import (
 )
 
 from core.engine import ComputeEngine
-from core.layer import Layer
+from core.layer import Layer, LayerStack
 from core.mesh_loader import MeshData, MeshLoadError, load_mesh_file
 from core.palette import BUILTIN_RAMPS, PaletteFileError, load_palette_file
 from core.pbr import PBRChannel, PBRMapSet, PBRSettings
@@ -47,6 +56,12 @@ from ui.flipbook_dialog import FlipbookDialog
 from ui.inspector_panel import InspectorPanel
 from ui.layer_panel import LayerPanel
 from ui.theme import COLORS, mkc_app_icon, mkc_logo_pixmap
+from ui.undo import (
+    DocumentSnapshotCommand,
+    LayerPropertyCommand,
+    PBRSettingsCommand,
+    apply_property_to_layer,
+)
 from ui.viewport import TextureViewport, ViewportMode
 
 
@@ -118,6 +133,11 @@ class MainWindow(QMainWindow):
         self._modified: bool = False
         self._skip_close_prompt: bool = False
         self._closed: bool = False
+        self._applying_undo: bool = False
+
+        # Phase 7: QUndoStack Undo / Redo history manager
+        self.undo_stack = QUndoStack(self)
+        self.undo_stack.setUndoLimit(200)
 
         # PBR dirty cache: orbiting camera/light in 3D reuses GPU PBR textures directly
         self._pbr_dirty: bool = True
@@ -305,6 +325,17 @@ class MainWindow(QMainWindow):
         act_quit.setShortcut(QKeySequence.StandardKey.Quit)
         act_quit.triggered.connect(self.close)
         file_menu.addAction(act_quit)
+
+        # Düzenle (Edit — Undo / Redo)
+        edit_menu = menu_bar.addMenu("Düzenle")
+
+        self.act_undo = self.undo_stack.createUndoAction(self, "Geri Al")
+        self.act_undo.setShortcuts([QKeySequence.StandardKey.Undo, QKeySequence("Ctrl+Z")])
+        edit_menu.addAction(self.act_undo)
+
+        self.act_redo = self.undo_stack.createRedoAction(self, "İleri Al")
+        self.act_redo.setShortcuts([QKeySequence("Ctrl+Shift+Z"), QKeySequence("Ctrl+Y")])
+        edit_menu.addAction(self.act_redo)
 
         # Katman (Layer)
         layer_menu = menu_bar.addMenu("Katman")
@@ -526,10 +557,96 @@ class MainWindow(QMainWindow):
             self.schedule_render(mark_pbr_dirty=False)
 
     def _on_pbr_settings_changed(self, settings: PBRSettings) -> None:
-        self.pbr_settings = settings
-        self.document.metadata["pbr"] = settings.to_dict()
-        self._mark_modified(True)
-        self.schedule_render(mark_pbr_dirty=True)
+        if self._applying_undo:
+            return
+        before_dict = self.pbr_settings.to_dict()
+        after_dict = settings.to_dict()
+        if before_dict == after_dict:
+            return
+        self.undo_stack.push(
+            PBRSettingsCommand(
+                self,
+                "PBR Ayarları",
+                before_pbr=before_dict,
+                after_pbr=after_dict,
+            )
+        )
+
+    # --- Undo / Redo Internal State Applicators ---
+
+    def _apply_document_snapshot(
+        self,
+        new_stack: LayerStack,
+        selected_layer_id: str | None,
+        new_pbr: PBRSettings | None = None,
+        *,
+        switch_inspector_to_layer: bool = False,
+    ) -> None:
+        self._applying_undo = True
+        try:
+            self.document.stack = new_stack
+            self._selected_layer_id = selected_layer_id
+            if new_pbr is not None:
+                self.pbr_settings = new_pbr
+                self.document.metadata["pbr"] = new_pbr.to_dict()
+            self._mark_modified(True)
+            self._sync_all_panels()
+            if switch_inspector_to_layer:
+                self.inspector_panel.set_active_tab(0)
+            self.schedule_render(mark_pbr_dirty=True)
+        finally:
+            self._applying_undo = False
+
+    def _apply_layer_property(
+        self,
+        layer_id: str,
+        prop_kind: str,
+        prop_key: str,
+        value: object,
+        *,
+        full_ui_sync: bool,
+    ) -> None:
+        try:
+            layer = self.document.stack.get_by_id(layer_id)
+        except KeyError:
+            return
+        self._applying_undo = True
+        try:
+            changed = apply_property_to_layer(layer, prop_kind, prop_key, value)
+            if not changed and not full_ui_sync:
+                return
+            self._mark_modified(True)
+            if layer.layer_type == "custom_glsl" and prop_kind == "param" and prop_key == "shader_path":
+                self.engine.reload_custom_shader(layer)
+                self._inspect_current_layer()
+            elif full_ui_sync:
+                self._selected_layer_id = layer_id
+                self._sync_all_panels()
+            else:
+                if prop_kind == "enabled":
+                    self.layer_panel.refresh(self.document.stack, self._selected_layer_id)
+                elif prop_kind in ("blend", "opacity", "seed", "name"):
+                    self.layer_panel.update_layer_badge(layer)
+            self.schedule_render(mark_pbr_dirty=True)
+        finally:
+            self._applying_undo = False
+
+    def _apply_pbr_settings_state(
+        self,
+        settings: PBRSettings,
+        *,
+        sync_ui: bool,
+    ) -> None:
+        self._applying_undo = True
+        try:
+            self.pbr_settings = settings
+            self.document.metadata["pbr"] = settings.to_dict()
+            self._mark_modified(True)
+            if sync_ui:
+                self.inspector_panel.set_pbr_settings(settings)
+            self.schedule_render(mark_pbr_dirty=True)
+        finally:
+            self._applying_undo = False
 
     # --- Layer Mutation Handlers ---
 
@@ -550,7 +667,13 @@ class MainWindow(QMainWindow):
         self._inspect_current_layer()
 
     def _on_layer_added(self, layer_type: str) -> None:
-        count = len(self.document.stack) + 1
+        if self._applying_undo:
+            return
+        before_stack = self.document.stack.to_dict()
+        before_sel = self._selected_layer_id
+
+        work = LayerStack.from_dict(before_stack)
+        count = len(work) + 1
         spec = LAYER_REGISTRY[layer_type]
         is_normal_default = (
             count == 1
@@ -564,16 +687,27 @@ class MainWindow(QMainWindow):
             opacity=1.0 if is_normal_default else 0.75,
             seed=42 + count * 17,
         )
-        self.document.stack.add_layer(new_layer)
-        self._selected_layer_id = new_layer.id
-        self._mark_modified(True)
-        self._sync_all_panels()
-        self.inspector_panel.set_active_tab(0)
-        self.schedule_render()
+        work.add_layer(new_layer)
+        self.undo_stack.push(
+            DocumentSnapshotCommand(
+                self,
+                f"Katman Ekle: {spec.display_name}",
+                before_stack=before_stack,
+                after_stack=work.to_dict(),
+                before_selected_id=before_sel,
+                after_selected_id=new_layer.id,
+                switch_inspector_to_layer=True,
+            )
+        )
 
     def _on_layer_duplicated(self, layer_id: str) -> None:
+        if self._applying_undo:
+            return
+        before_stack = self.document.stack.to_dict()
+        before_sel = self._selected_layer_id
+        work = LayerStack.from_dict(before_stack)
         try:
-            source = self.document.stack.get_by_id(layer_id)
+            source = work.get_by_id(layer_id)
         except KeyError:
             return
 
@@ -583,62 +717,75 @@ class MainWindow(QMainWindow):
         data["seed"] = source.seed + 1
         cloned = Layer.from_dict(data)
 
-        layers = self.document.stack.layers
+        layers = work.layers
         insert_idx = next((i for i, l in enumerate(layers) if l.id == layer_id), len(layers) - 1) + 1
-        self.document.stack.add_layer(cloned, index=insert_idx)
-        self._selected_layer_id = cloned.id
-        self._mark_modified(True)
-        self._sync_all_panels()
-        self.schedule_render()
+        work.add_layer(cloned, index=insert_idx)
+        self.undo_stack.push(
+            DocumentSnapshotCommand(
+                self,
+                f"Katmanı Çoğalt: {source.name}",
+                before_stack=before_stack,
+                after_stack=work.to_dict(),
+                before_selected_id=before_sel,
+                after_selected_id=cloned.id,
+            )
+        )
 
     def _on_layer_removed(self, layer_id: str) -> None:
-        layers = self.document.stack.layers
+        if self._applying_undo:
+            return
+        before_stack = self.document.stack.to_dict()
+        before_sel = self._selected_layer_id
+        work = LayerStack.from_dict(before_stack)
+        layers = work.layers
         idx = next((i for i, l in enumerate(layers) if l.id == layer_id), -1)
         if idx < 0:
             return
-        self.document.stack.remove_layer(idx)
-        remaining = self.document.stack.layers
-        if remaining:
-            new_idx = min(idx, len(remaining) - 1)
-            self._selected_layer_id = remaining[new_idx].id
-        else:
-            self._selected_layer_id = None
-        self._mark_modified(True)
-        self._sync_all_panels()
-        self.schedule_render()
+        removed = work.remove_layer(idx)
+        remaining = work.layers
+        after_sel = remaining[min(idx, len(remaining) - 1)].id if remaining else None
+        self.undo_stack.push(
+            DocumentSnapshotCommand(
+                self,
+                f"Katmanı Sil: {removed.name}",
+                before_stack=before_stack,
+                after_stack=work.to_dict(),
+                before_selected_id=before_sel,
+                after_selected_id=after_sel,
+            )
+        )
 
     def _on_layer_order_changed(self, new_bottom_to_top_ids: list[str]) -> None:
+        if self._applying_undo:
+            return
         old_ids = [layer.id for layer in self.document.stack.layers]
         if new_bottom_to_top_ids == old_ids or len(new_bottom_to_top_ids) != len(old_ids):
             self.layer_panel.refresh(self.document.stack, self._selected_layer_id)
             return
 
-        moved_id = self._selected_layer_id
-        if moved_id in old_ids and moved_id in new_bottom_to_top_ids:
-            old_without = [i for i in old_ids if i != moved_id]
-            new_without = [i for i in new_bottom_to_top_ids if i != moved_id]
-            if old_without == new_without:
-                self.document.stack.move_layer(
-                    old_ids.index(moved_id),
-                    new_bottom_to_top_ids.index(moved_id),
-                )
-            else:
-                self._apply_full_order(new_bottom_to_top_ids)
-        else:
-            self._apply_full_order(new_bottom_to_top_ids)
-
-        self._mark_modified(True)
-        self._sync_all_panels()
-        self.schedule_render()
-
-    def _apply_full_order(self, target_ids: list[str]) -> None:
-        for target_idx, lid in enumerate(target_ids):
-            current_ids = [l.id for l in self.document.stack.layers]
+        before_stack = self.document.stack.to_dict()
+        before_sel = self._selected_layer_id
+        work = LayerStack.from_dict(before_stack)
+        for target_idx, lid in enumerate(new_bottom_to_top_ids):
+            current_ids = [l.id for l in work.layers]
             cur_idx = current_ids.index(lid)
             if cur_idx != target_idx:
-                self.document.stack.move_layer(cur_idx, target_idx)
+                work.move_layer(cur_idx, target_idx)
+
+        self.undo_stack.push(
+            DocumentSnapshotCommand(
+                self,
+                "Katman Sırasını Değiştir",
+                before_stack=before_stack,
+                after_stack=work.to_dict(),
+                before_selected_id=before_sel,
+                after_selected_id=before_sel,
+            )
+        )
 
     def _on_layer_move_requested(self, layer_id: str, delta: int) -> None:
+        if self._applying_undo:
+            return
         layers = self.document.stack.layers
         idx = next((i for i, l in enumerate(layers) if l.id == layer_id), -1)
         if idx < 0:
@@ -646,70 +793,161 @@ class MainWindow(QMainWindow):
         new_idx = max(0, min(len(layers) - 1, idx + delta))
         if new_idx == idx:
             return
-        self.document.stack.move_layer(idx, new_idx)
-        self._mark_modified(True)
-        self._sync_all_panels()
-        self.schedule_render()
+        before_stack = self.document.stack.to_dict()
+        before_sel = self._selected_layer_id
+        work = LayerStack.from_dict(before_stack)
+        work.move_layer(idx, new_idx)
+        self.undo_stack.push(
+            DocumentSnapshotCommand(
+                self,
+                "Katmanı Taşı",
+                before_stack=before_stack,
+                after_stack=work.to_dict(),
+                before_selected_id=before_sel,
+                after_selected_id=layer_id,
+            )
+        )
 
     def _on_layer_visibility_changed(self, layer_id: str, enabled: bool) -> None:
+        if self._applying_undo:
+            return
         try:
             layer = self.document.stack.get_by_id(layer_id)
         except KeyError:
             return
-        if layer.set_enabled(enabled):
-            self._mark_modified(True)
-            self.layer_panel.refresh(self.document.stack, self._selected_layer_id)
-            self.schedule_render()
+        if layer.enabled == bool(enabled):
+            return
+        self.undo_stack.push(
+            LayerPropertyCommand(
+                self,
+                f"Görünürlük: {layer.name}",
+                layer_id=layer_id,
+                prop_kind="enabled",
+                before_value=layer.enabled,
+                after_value=bool(enabled),
+                mergeable=False,
+            )
+        )
 
     def _on_layer_blend_changed(self, layer_id: str, mode: BlendMode) -> None:
+        if self._applying_undo:
+            return
         try:
             layer = self.document.stack.get_by_id(layer_id)
         except KeyError:
             return
-        if layer.set_blend_mode(mode):
-            self._mark_modified(True)
-            self.layer_panel.update_layer_badge(layer)
-            self.schedule_render()
+        if layer.blend_mode == mode:
+            return
+        self.undo_stack.push(
+            LayerPropertyCommand(
+                self,
+                f"Blend Modu: {mode.display_name}",
+                layer_id=layer_id,
+                prop_kind="blend",
+                before_value=layer.blend_mode,
+                after_value=mode,
+                mergeable=False,
+            )
+        )
 
     def _on_layer_opacity_changed(self, layer_id: str, opacity: float) -> None:
+        if self._applying_undo:
+            return
         try:
             layer = self.document.stack.get_by_id(layer_id)
         except KeyError:
             return
-        if layer.set_opacity(opacity):
-            self._mark_modified(True)
-            self.layer_panel.update_layer_badge(layer)
-            self.schedule_render()
+        clamped = max(0.0, min(1.0, float(opacity)))
+        if abs(layer.opacity - clamped) < 1e-6:
+            return
+        self.undo_stack.push(
+            LayerPropertyCommand(
+                self,
+                f"Opaklık: {layer.name}",
+                layer_id=layer_id,
+                prop_kind="opacity",
+                before_value=layer.opacity,
+                after_value=clamped,
+                mergeable=True,
+            )
+        )
 
     def _on_layer_height_contrast_changed(self, layer_id: str, contrast: float) -> None:
+        if self._applying_undo:
+            return
         try:
             layer = self.document.stack.get_by_id(layer_id)
         except KeyError:
             return
-        if layer.set_height_contrast(contrast):
-            self._mark_modified(True)
-            self.schedule_render()
+        clamped = max(0.001, min(1.0, float(contrast)))
+        if abs(layer.height_contrast - clamped) < 1e-6:
+            return
+        self.undo_stack.push(
+            LayerPropertyCommand(
+                self,
+                f"Yükseklik Kontrastı: {layer.name}",
+                layer_id=layer_id,
+                prop_kind="height_contrast",
+                before_value=layer.height_contrast,
+                after_value=clamped,
+                mergeable=True,
+            )
+        )
 
     def _on_param_changed(self, layer_id: str, param_name: str, value: object) -> None:
+        if self._applying_undo:
+            return
         try:
             layer = self.document.stack.get_by_id(layer_id)
         except KeyError:
             return
-        if layer.set_param(param_name, value):
-            self._mark_modified(True)
-            if layer.layer_type == "custom_glsl" and param_name == "shader_path":
-                self.engine.reload_custom_shader(layer)
-                self._inspect_current_layer()
-            self.schedule_render()
+        spec = layer.spec.get_param_spec(param_name)
+        coerced = spec.coerce(value)
+        before_val = layer.get_param(param_name)
+        if before_val == coerced:
+            return
+        self.undo_stack.push(
+            LayerPropertyCommand(
+                self,
+                f"{layer.name}: {spec.label}",
+                layer_id=layer_id,
+                prop_kind="param",
+                prop_key=param_name,
+                before_value=before_val,
+                after_value=coerced,
+                mergeable=True,
+            )
+        )
 
     def _on_custom_uniform_changed(self, layer_id: str, uniform_name: str, value: object) -> None:
+        if self._applying_undo:
+            return
         try:
             layer = self.document.stack.get_by_id(layer_id)
         except KeyError:
             return
-        if layer.set_custom_uniform(uniform_name, value):
-            self._mark_modified(True)
-            self.schedule_render()
+        status = self.engine.get_custom_shader_status(layer_id)
+        default_val = None
+        if status is not None:
+            for sp in status.uniform_specs:
+                if sp.name == uniform_name:
+                    default_val = sp.default
+                    break
+        before_val = layer.get_custom_uniform(uniform_name, default_val)
+        if before_val == value:
+            return
+        self.undo_stack.push(
+            LayerPropertyCommand(
+                self,
+                f"GLSL Uniform: {uniform_name}",
+                layer_id=layer_id,
+                prop_kind="custom_uniform",
+                prop_key=uniform_name,
+                before_value=before_val,
+                after_value=value,
+                mergeable=True,
+            )
+        )
 
     def _on_custom_shader_reload(self, layer_id: str) -> None:
         try:
@@ -791,49 +1029,95 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "3D Model Yükleme Hatası", str(exc))
 
     def _on_seed_changed(self, layer_id: str, seed: int) -> None:
+        if self._applying_undo:
+            return
         try:
             layer = self.document.stack.get_by_id(layer_id)
         except KeyError:
             return
-        if layer.set_seed(seed):
-            self._mark_modified(True)
-            self.layer_panel.update_layer_badge(layer)
-            self.schedule_render()
+        if layer.seed == int(seed):
+            return
+        self.undo_stack.push(
+            LayerPropertyCommand(
+                self,
+                f"Seed: {layer.name}",
+                layer_id=layer_id,
+                prop_kind="seed",
+                before_value=layer.seed,
+                after_value=int(seed),
+                mergeable=True,
+            )
+        )
 
     def _on_name_changed(self, layer_id: str, new_name: str) -> None:
+        if self._applying_undo:
+            return
         try:
             layer = self.document.stack.get_by_id(layer_id)
         except KeyError:
             return
-        if layer.name != new_name:
-            layer.name = new_name
-            self._mark_modified(True)
-            self.layer_panel.update_layer_badge(layer)
+        if layer.name == new_name:
+            return
+        self.undo_stack.push(
+            LayerPropertyCommand(
+                self,
+                f"Yeniden Adlandır: {new_name}",
+                layer_id=layer_id,
+                prop_kind="name",
+                before_value=layer.name,
+                after_value=new_name,
+                mergeable=False,
+            )
+        )
 
     def _on_reset_params(self, layer_id: str) -> None:
+        if self._applying_undo:
+            return
+        before_stack = self.document.stack.to_dict()
+        work = LayerStack.from_dict(before_stack)
         try:
-            layer = self.document.stack.get_by_id(layer_id)
+            layer = work.get_by_id(layer_id)
         except KeyError:
             return
+        changed = False
         if layer.layer_type == "custom_glsl" and layer.custom_uniforms:
             layer.clear_custom_uniforms()
-            self._mark_modified(True)
-            self._inspect_current_layer()
-            self.schedule_render()
-            return
-        if layer.set_params(layer.spec.default_params()):
+            changed = True
+        elif layer.set_params(layer.spec.default_params()):
             if layer.layer_type == "custom_glsl":
                 layer.clear_custom_uniforms()
-                self.engine.reload_custom_shader(layer)
-            self._mark_modified(True)
-            self._inspect_current_layer()
-            self.schedule_render()
+            changed = True
+        if not changed:
+            return
+        self.undo_stack.push(
+            DocumentSnapshotCommand(
+                self,
+                f"Parametreleri Sıfırla: {layer.name}",
+                before_stack=before_stack,
+                after_stack=work.to_dict(),
+                before_selected_id=self._selected_layer_id,
+                after_selected_id=layer_id,
+            )
+        )
 
     def _on_resolution_changed(self, width: int, height: int) -> None:
-        if self.document.stack.set_resolution(width, height):
-            self._pbr_dirty = True
-            self._mark_modified(True)
-            self.render_now()
+        if self._applying_undo:
+            return
+        if self.document.stack.resolution == (int(width), int(height)):
+            return
+        before_stack = self.document.stack.to_dict()
+        work = LayerStack.from_dict(before_stack)
+        work.set_resolution(width, height)
+        self.undo_stack.push(
+            DocumentSnapshotCommand(
+                self,
+                f"Çözünürlük: {width}×{height}",
+                before_stack=before_stack,
+                after_stack=work.to_dict(),
+                before_selected_id=self._selected_layer_id,
+                after_selected_id=self._selected_layer_id,
+            )
+        )
 
     # --- Project Save / Load & PNG Export ---
 
@@ -858,6 +1142,7 @@ class MainWindow(QMainWindow):
     def action_new_project(self) -> None:
         if not self._confirm_discard_changes():
             return
+        self.undo_stack.clear()
         self.document = create_default_project()
         self.pbr_settings = PBRSettings.from_dict(self.document.metadata.get("pbr"))
         self._selected_layer_id = (
@@ -882,6 +1167,7 @@ class MainWindow(QMainWindow):
     def load_project_from_path(self, path: str | Path) -> ProjectDocument:
         """Load a non-destructive .json project file and refresh UI + GPU output."""
         doc = load_project(path)
+        self.undo_stack.clear()
         self.document = doc
         self.pbr_settings = PBRSettings.from_dict(doc.metadata.get("pbr"))
         self._selected_layer_id = (
@@ -960,6 +1246,7 @@ class MainWindow(QMainWindow):
 
     def apply_preset(self, preset: MaterialPreset) -> None:
         """Load a built-in or user MaterialPreset into the active document."""
+        self.undo_stack.clear()
         self.document = preset.to_document()
         self.pbr_settings = PBRSettings.from_dict(self.document.metadata.get("pbr"))
         self._selected_layer_id = (

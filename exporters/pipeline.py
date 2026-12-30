@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 import time
+from typing import Callable
 
 import numpy as np
 
@@ -13,6 +14,14 @@ from core.layer import LayerStack
 from core.pbr import PBRChannel, PBRSettings
 from exporters.formats import ExportFormat, write_image
 from exporters.packer import PACKER_PRESETS, PackedMapSpec, pack_map
+
+
+class ExportCancelledError(RuntimeError):
+    """Raised cooperatively when an in-flight export job is cancelled."""
+
+
+CancelCheck = Callable[[], bool]
+ExportProgressCallback = Callable[[int, int, str], None]  # (current, total, step_text)
 
 
 @dataclass
@@ -65,14 +74,28 @@ def resolve_export_specs(config: ExportConfig) -> list[PackedMapSpec]:
     return [spec for spec in preset.maps if spec.suffix in config.enabled_suffixes]
 
 
+def _check_cancel(cancel_check: CancelCheck | None) -> None:
+    if cancel_check is not None and cancel_check():
+        raise ExportCancelledError("Dışa aktarma kullanıcı tarafından iptal edildi.")
+
+
 def export_material(
-    engine: ComputeEngine,
+    engine: ComputeEngine | None,
     stack: LayerStack,
     pbr_settings: PBRSettings,
     config: ExportConfig,
+    *,
+    progress_cb: ExportProgressCallback | None = None,
+    cancel_check: CancelCheck | None = None,
 ) -> ExportResult:
-    """Evaluate stack at target resolution, pack requested channels, and save files."""
+    """Evaluate stack at target resolution, pack requested channels, and save files.
+
+    When `engine is None` (e.g. inside a background QThread worker), this function
+    creates and destroys its own thread-local ModernGL EGL context without touching
+    any external context.
+    """
     t0 = time.perf_counter()
+    _check_cancel(cancel_check)
     specs = resolve_export_specs(config)
     if not specs:
         raise ValueError("Dışa aktarılacak en az bir harita seçilmelidir.")
@@ -81,6 +104,10 @@ def export_material(
     out_dir.mkdir(parents=True, exist_ok=True)
     safe_base = _sanitize_base_name(config.base_name)
     width, height = int(config.resolution[0]), int(config.resolution[1])
+
+    total_steps = len(specs) + 1
+    if progress_cb is not None:
+        progress_cb(0, total_steps, f"GPU değerlendirmesi ({width}×{height})...")
 
     # Apply preset or user normal Y-convention without mutating caller's PBRSettings
     eff_pbr = PBRSettings.from_dict(pbr_settings.to_dict())
@@ -97,35 +124,48 @@ def export_material(
 
     needs_pbr = any(ch != PBRChannel.COMPOSITE for ch in needed_channels)
 
-    # Evaluate on a dedicated checkpoint-free engine if exporting at a different resolution
-    # (preserves interactive viewport cache and minimizes VRAM at 2K/4K!)
-    use_temp_engine = (width, height) != stack.resolution
+    # Evaluate on a dedicated checkpoint-free engine when engine is None (worker thread)
+    # or when exporting at a different resolution (preserves interactive viewport cache).
+    use_temp_engine = engine is None or (width, height) != stack.resolution
     maps_np: dict[PBRChannel, np.ndarray] = {}
 
     if use_temp_engine:
         export_stack = LayerStack.from_dict(stack.to_dict())
         export_stack.set_resolution(width, height)
         with ComputeEngine(resolution=(width, height), enable_checkpoints=False) as exp_eng:
+            _check_cancel(cancel_check)
             if needs_pbr:
                 pbr_maps = exp_eng.derive_pbr(export_stack, eff_pbr)
                 for ch in needed_channels:
+                    _check_cancel(cancel_check)
                     maps_np[ch] = pbr_maps.get(ch).read_numpy(flip_y=True)
             else:
                 maps_np[PBRChannel.COMPOSITE] = exp_eng.render_to_numpy(export_stack, flip_y=True)
+        if engine is not None:
+            engine.gl_context.make_current()
     else:
+        assert engine is not None
+        _check_cancel(cancel_check)
         if needs_pbr:
             pbr_maps = engine.derive_pbr(stack, eff_pbr)
             for ch in needed_channels:
+                _check_cancel(cancel_check)
                 maps_np[ch] = pbr_maps.get(ch).read_numpy(flip_y=True)
         else:
             maps_np[PBRChannel.COMPOSITE] = engine.render_to_numpy(stack, flip_y=True)
 
+    if progress_cb is not None:
+        progress_cb(1, total_steps, "Kanallar paketleniyor...")
+
     exported: list[ExportedFileInfo] = []
     bit_depth = 16 if config.export_format.is_16bit else 8
 
-    for spec in specs:
-        packed = pack_map(maps_np, spec, (height, width))
+    for idx, spec in enumerate(specs, start=1):
+        _check_cancel(cancel_check)
         filename = f"{safe_base}{spec.suffix}{config.export_format.extension}"
+        if progress_cb is not None:
+            progress_cb(idx, total_steps, f"Yazılıyor ({idx}/{len(specs)}): {filename}")
+        packed = pack_map(maps_np, spec, (height, width))
         written = write_image(packed, out_dir / filename, config.export_format)
         exported.append(
             ExportedFileInfo(
@@ -136,6 +176,8 @@ def export_material(
                 size_bytes=written.stat().st_size,
             )
         )
+        if progress_cb is not None:
+            progress_cb(idx + 1, total_steps, f"Kaydedildi: {filename}")
 
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     return ExportResult(

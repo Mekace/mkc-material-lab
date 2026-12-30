@@ -18,6 +18,7 @@ from exporters.packer import (
     pack_map,
 )
 from exporters.pipeline import (
+    ExportCancelledError,
     ExportConfig,
     ExportedFileInfo,
     ExportResult,
@@ -31,6 +32,7 @@ __all__ = [
     "ChannelPackPreset",
     "ChannelSlot",
     "ChannelSource",
+    "ExportCancelledError",
     "ExportConfig",
     "ExportFormat",
     "ExportResult",

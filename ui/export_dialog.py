@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEventLoop, Qt, QTimer
+from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -16,6 +17,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMessageBox,
+    QProgressBar,
     QPushButton,
     QScrollArea,
     QStackedWidget,
@@ -33,7 +35,8 @@ from exporters.packer import (
     ChannelSource,
     PackedMapSpec,
 )
-from exporters.pipeline import ExportConfig, ExportResult, export_material
+from exporters.pipeline import ExportConfig, ExportResult
+from ui.export_worker import ExportJobKind, ExportWorker
 from ui.theme import COLORS
 
 
@@ -73,6 +76,9 @@ class ExportDialog(QDialog):
         self._stack = stack
         self._pbr_settings = pbr_settings
         self._map_checkboxes: dict[str, QCheckBox] = {}
+        self._worker: ExportWorker | None = None
+        self._last_error: str | None = None
+        self._was_cancelled: bool = False
         self.last_result: ExportResult | None = None
 
         root = QVBoxLayout(self)
@@ -251,8 +257,20 @@ class ExportDialog(QDialog):
         ml.addWidget(self.map_stack, 1)
         root.addWidget(maps_card, 1)
 
-        # Result feedback banner
-        self.status_banner = QLabel("Hazır — seçili şablona göre dışa aktarılacak.")
+        # Progress bar & live step feedback banner
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 100)
+        self.progress.setValue(0)
+        self.progress.setTextVisible(True)
+        self.progress.setStyleSheet(
+            f"QProgressBar {{ background-color: {COLORS['bg_input']}; "
+            f"border: 1px solid {COLORS['border_subtle']}; border-radius: 4px; "
+            f"height: 18px; text-align: center; color: {COLORS['text_primary']}; }}"
+            f"QProgressBar::chunk {{ background-color: {COLORS['accent']}; border-radius: 3px; }}"
+        )
+        root.addWidget(self.progress)
+
+        self.status_banner = QLabel("Hazır — seçili şablona göre arka planda dışa aktarılacak.")
         self.status_banner.setProperty("role", "mono-muted")
         self.status_banner.setWordWrap(True)
         root.addWidget(self.status_banner)
@@ -260,6 +278,13 @@ class ExportDialog(QDialog):
         # Footer buttons
         footer = QHBoxLayout()
         footer.addStretch(1)
+
+        self.cancel_btn = QPushButton("İptal")
+        self.cancel_btn.setProperty("variant", "danger")
+        self.cancel_btn.setEnabled(False)
+        self.cancel_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.cancel_btn.clicked.connect(self.cancel_export)
+        footer.addWidget(self.cancel_btn)
 
         self.close_btn = QPushButton("Kapat")
         self.close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -389,11 +414,85 @@ class ExportDialog(QDialog):
             normal_flip_y_override=normal_override,
         )
 
-    def run_export(self) -> ExportResult:
-        """Execute export_material() with the current dialog configuration."""
+    @property
+    def is_running(self) -> bool:
+        return self._worker is not None and self._worker.isRunning()
+
+    @property
+    def was_cancelled(self) -> bool:
+        return self._was_cancelled
+
+    def _set_running_ui(self, running: bool) -> None:
+        self.export_btn.setEnabled(not running)
+        self.cancel_btn.setEnabled(running)
+
+    def start_export_async(self, *, show_error_box: bool = True) -> ExportWorker:
+        """Start non-blocking background export on a thread-local EGL context."""
+        if self.is_running:
+            assert self._worker is not None
+            return self._worker
+
         config = self.build_config()
-        result = export_material(self._engine, self._stack, self._pbr_settings, config)
+        self._last_error = None
+        self._was_cancelled = False
+        self.last_result = None
+        self.progress.setRange(0, 100)
+        self.progress.setValue(0)
+        self.status_banner.setStyleSheet(
+            f"color: {COLORS['text_secondary']}; background: transparent;"
+        )
+        self.status_banner.setText("Arka plan GPU işçisi başlatılıyor...")
+        self._set_running_ui(True)
+
+        worker = ExportWorker(
+            ExportJobKind.MATERIAL,
+            self._stack.to_dict(),
+            self._pbr_settings.to_dict(),
+            config,
+            parent=self,
+        )
+        worker.progress_changed.connect(self._on_worker_progress)
+        worker.succeeded.connect(self._on_worker_succeeded)
+        worker.cancelled.connect(self._on_worker_cancelled)
+        worker.failed.connect(
+            lambda msg, show=show_error_box: self._on_worker_failed(msg, show_box=show)
+        )
+        worker.finished.connect(self._on_worker_finished)
+        self._worker = worker
+        worker.start()
+        return worker
+
+    def cancel_export(self) -> None:
+        if self._worker is not None and self._worker.isRunning():
+            self._worker.request_cancel()
+            self.cancel_btn.setEnabled(False)
+            self.status_banner.setStyleSheet(
+                f"color: {COLORS['accent_amber']}; background: transparent;"
+            )
+            self.status_banner.setText("İptal ediliyor — mevcut adımın bitmesi bekleniyor...")
+
+    def wait_for_finished(self, timeout_ms: int = 30000) -> None:
+        if self._worker is None or not self._worker.isRunning():
+            return
+        loop = QEventLoop(self)
+        self._worker.finished.connect(loop.quit)
+        timer = QTimer(self)
+        timer.setSingleShot(True)
+        timer.timeout.connect(loop.quit)
+        timer.start(timeout_ms)
+        if self._worker.isRunning():
+            loop.exec()
+        timer.stop()
+
+    def _on_worker_progress(self, current: int, total: int, message: str) -> None:
+        self.progress.setRange(0, max(1, total))
+        self.progress.setValue(current)
+        self.status_banner.setText(message)
+
+    def _on_worker_succeeded(self, result: ExportResult) -> None:
         self.last_result = result
+        self.progress.setRange(0, 100)
+        self.progress.setValue(100)
         total_kb = sum(f.size_bytes for f in result.files) / 1024.0
         names = ", ".join(f.path.name for f in result.files)
         self.status_banner.setStyleSheet(
@@ -403,14 +502,47 @@ class ExportDialog(QDialog):
             f"Tamamlandı ({result.elapsed_ms:.1f} ms · {len(result.files)} dosya · "
             f"{total_kb:.1f} KB): {names}"
         )
-        return result
+
+    def _on_worker_cancelled(self, message: str) -> None:
+        self._was_cancelled = True
+        self.status_banner.setStyleSheet(
+            f"color: {COLORS['accent_amber']}; background: transparent;"
+        )
+        self.status_banner.setText(message)
+
+    def _on_worker_failed(self, message: str, *, show_box: bool = True) -> None:
+        self._last_error = message
+        self.status_banner.setStyleSheet(
+            f"color: {COLORS['danger_hover']}; background: transparent;"
+        )
+        self.status_banner.setText(f"Hata: {message}")
+        if show_box:
+            QMessageBox.critical(self, "Dışa Aktarma Hatası", message)
+
+    def _on_worker_finished(self) -> None:
+        self._set_running_ui(False)
+
+    def run_export(self) -> ExportResult:
+        """Run async QThread export and wait cleanly via QEventLoop (used by tests/callers)."""
+        self.start_export_async(show_error_box=False)
+        self.wait_for_finished()
+        if self._last_error is not None:
+            raise RuntimeError(self._last_error)
+        if self.last_result is None:
+            raise RuntimeError("Dışa aktarma iptal edildi veya sonuç üretemedi.")
+        return self.last_result
 
     def _on_export_clicked(self) -> None:
-        try:
-            self.run_export()
-        except Exception as exc:  # noqa: BLE001
-            self.status_banner.setStyleSheet(
-                f"color: {COLORS['danger_hover']}; background: transparent;"
-            )
-            self.status_banner.setText(f"Hata: {exc}")
-            QMessageBox.critical(self, "Dışa Aktarma Hatası", str(exc))
+        self.start_export_async(show_error_box=True)
+
+    def reject(self) -> None:
+        if self.is_running and self._worker is not None:
+            self.cancel_export()
+            self._worker.wait(5000)
+        super().reject()
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        if self.is_running and self._worker is not None:
+            self.cancel_export()
+            self._worker.wait(5000)
+        super().closeEvent(event)
